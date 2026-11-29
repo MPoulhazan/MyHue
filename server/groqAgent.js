@@ -171,6 +171,28 @@ export const TOOLS = [
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
 // Convertit un appel d'outil en action(s) comprises par executeActions
+const fold = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+
+/** Le message demande-t-il vraiment d'éteindre le chauffage ? (« éteins la clim », « coupe le chauffage ») */
+export const asksHeatingOff = (message) => {
+    const t = fold(message);
+    return /\b(etein\w*|coupe\w*|arret\w*|stop\w*|ferme\w*|off)\b/.test(t) && /\b(chauff\w*|clim\w*|thermo\w*|pompe|radiateur\w*)\b/.test(t);
+};
+
+/**
+ * Le modèle a éteint la thermopompe sur « on n'est plus à la maison, on rentre demain » (28 nov. 2026) :
+ * appartement glacé au retour. Jamais d'arrêt sans demande explicite : l'absence est gérée par
+ * heatingAway.js (consigne baissée puis remise au retour). « Je l'ai éteinte » (already_done) reste permis.
+ */
+export const guardHeatingOff = (actions, message) =>
+    actions
+        .map((a) => {
+            if (a.type !== 'set_heating' || a.power !== false || a.alreadyDone || asksHeatingOff(message)) return a;
+            const { power, ...rest } = a;
+            return rest;
+        })
+        .filter((a) => a.type !== 'set_heating' || ['power', 'mode', 'temperature', 'fanSpeed', 'vaneVertical'].some((k) => a[k] !== undefined));
+
 export const toolCallToActions = (name, args) => {
     switch (name) {
         case 'control_lights': {
@@ -296,6 +318,7 @@ Règles :
 - Une question sur l'état de la maison (capteurs, lampes allumées, clim, règles) se répond directement depuis le contexte, sans outil.
 - Pour une demande hors maison ou qui demande une vraie réflexion, appelle escalate_to_claude et rien d'autre.
 - Appelle directement les outils nécessaires ; une fois tout fait, ne réponds rien de plus.
+- N'éteins jamais la thermopompe (power false) sauf si on te demande explicitement d'éteindre le chauffage ou la clim. Une absence annoncée (« on part », « on rentre demain ») ne touche pas au chauffage : MyHue baisse la consigne tout seul et la remet au retour.
 
 Contexte maison (JSON) :
 ${JSON.stringify(ctx)}
@@ -387,7 +410,7 @@ export const runGroqAgent = async ({
 
         messages.push({ role: 'assistant', content: reply.content ?? null, tool_calls: calls });
         for (const call of calls) {
-            const callActions = toolCallToActions(call.function.name, parseArgs(call.function.arguments));
+            const callActions = guardHeatingOff(toolCallToActions(call.function.name, parseArgs(call.function.arguments)), message);
             const results = await executeActions(callActions);
             actions.push(...callActions);
             actionResults.push(...results);
