@@ -179,12 +179,19 @@ const analyse = async () => {
         if (e === 'start') {
             journal.log({ kind: 'stove', title: `Cuisinière allumée (${String(last.stove).replace('.', ',')}° sur la hotte)`, data: {} });
             await lightsUp();
-        } else if (e === 'stop') {
+        } else if (e === 'stop' || e === 'cooling') {
             const alerted = config.alerts.lastAwayAlertAt > 0 || config.alerts.lastLongAlertAt > 0;
-            journal.log({ kind: 'stove', title: 'Cuisinière éteinte (la hotte refroidit)', data: {} });
+            journal.log({
+                kind: 'stove',
+                title: e === 'stop' ? 'Cuisinière froide (la hotte est revenue à la normale)' : `Cuisinière éteinte, la hotte refroidit (${String(last.stove).replace('.', ',')}°)`,
+                data: {},
+            });
             if (alerted) await notifier.notify({ text: '✅ La cuisinière refroidit, tout est rentré dans l’ordre.', silent: true }).catch(() => {});
             config.alerts = { lastAwayAlertAt: 0, lastLongAlertAt: 0, mutedUntil: 0 };
             await lightsBack();
+        } else if (e === 'reheat') {
+            journal.log({ kind: 'stove', title: `La hotte remonte (${String(last.stove).replace('.', ',')}°) : cuisinière rallumée ?`, data: {} });
+            await lightsUp();
         } else if (e === 'boil') {
             await sayBoil();
         }
@@ -193,7 +200,7 @@ const analyse = async () => {
     const away = isAway();
     if (away) awaySince ??= now;
     else awaySince = null;
-    const kind = alertDue({ on: state.on, since: state.since, away, awaySince, ...config.alerts, now }, cfg());
+    const kind = alertDue({ on: state.on, since: state.since, cooling: state.cooling, away, awaySince, ...config.alerts, now }, cfg());
     if (kind) {
         if (kind === 'away') config.alerts.lastAwayAlertAt = now;
         else config.alerts.lastLongAlertAt = now;
@@ -228,7 +235,9 @@ const refreshIndoor = async () => {
 export const getView = () => ({
     found: Boolean(last.did),
     enabled: config.enabled,
-    on: config.state.on,
+    // Encore chaude mais en train de refroidir (four) : vue comme éteinte partout
+    on: config.state.on && !config.state.cooling,
+    cooling: Boolean(config.state.on && config.state.cooling),
     since: config.state.since,
     stove: last.stove,
     humidity: last.humidity,
@@ -238,8 +247,8 @@ export const getView = () => ({
     boilVoice: config.boilVoice,
     lightOn: Boolean(config.lamp),
     // Alerte « oubliée » déjà envoyée et toujours chaude : 'away' (personne) ou 'long' (1 h 30)
-    alerting: !config.state.on ? null : config.alerts.lastAwayAlertAt ? 'away' : config.alerts.lastLongAlertAt ? 'long' : null,
-    text: statusText({ on: config.state.on, since: config.state.since }),
+    alerting: !config.state.on || config.state.cooling ? null : config.alerts.lastAwayAlertAt ? 'away' : config.alerts.lastLongAlertAt ? 'long' : null,
+    text: statusText(config.state),
 });
 
 /** Ligne ajoutée à l'alerte fumée. */

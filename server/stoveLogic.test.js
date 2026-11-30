@@ -67,3 +67,45 @@ test('textes', () => {
     assert.match(smokeContext({ on: true, since: T0, stove: 35, now: T0 + 25 * MIN }), /chauffe depuis 25 min/);
     assert.match(smokeContext({ on: false }), /ne chauffe pas/);
 });
+
+// Four : la hotte monte à 32°, puis redescend très lentement (inertie)
+const run = (temps, { indoor = 21, every = 5 } = {}) => {
+    let state = initialState();
+    const all = [];
+    temps.forEach((t, i) => {
+        const r = step(state, { stove: t, indoor, now: T0 + i * every * MIN });
+        state = r.state;
+        all.push(...r.events);
+    });
+    return { state, events: all };
+};
+
+test('four qui refroidit lentement : « refroidit », plus d’alerte, pas encore froide', () => {
+    const up = [25, 28, 30, 31.5, 32, 32, 31.8, 32];
+    const down = [31.2, 30.5, 29.8, 29.1, 28.4, 27.8, 27.2, 26.7];
+    const { state, events } = run([...up, ...down]);
+    assert.deepEqual(events, ['start', 'cooling']);
+    assert.equal(state.on, true);
+    assert.equal(state.cooling, true);
+    const since = T0;
+    assert.equal(alertDue({ on: true, since, cooling: state.cooling, away: false, now: T0 + 100 * MIN }), null);
+    assert.equal(alertDue({ on: true, since, cooling: state.cooling, away: true, awaySince: T0, now: T0 + 100 * MIN }), null);
+});
+
+test('four oublié allumé : la hotte reste chaude, l’alerte reste', () => {
+    const { state, events } = run([25, 28, 30, 31.5, 32, 31.7, 32.1, 31.9, 31.6, 32, 31.8, 31.7, 31.9]);
+    assert.deepEqual(events, ['start']);
+    assert.equal(state.cooling, false);
+});
+
+test('baisse puis plateau tiède : le refroidissement s’arrête après 30 min sans nouveau creux', () => {
+    const { state, events } = run([25, 30, 32, 31, 29.5, 28, 27.5, 27.5, 27.6, 27.5, 27.6, 27.6, 27.5, 27.6]);
+    assert.deepEqual(events, ['start', 'cooling', 'reheat']);
+    assert.equal(state.cooling, false);
+});
+
+test('refroidit puis on rallume une plaque : « reheat »', () => {
+    const { state, events } = run([25, 30, 32, 30, 28.5, 27.5, 29.5, 31]);
+    assert.deepEqual(events, ['start', 'cooling', 'reheat']);
+    assert.equal(state.cooling, false);
+});

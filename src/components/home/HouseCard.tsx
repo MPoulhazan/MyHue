@@ -7,7 +7,7 @@ import { WidgetCard } from './widgets/WidgetCard';
 // Carte « Maison » : l'essentiel des capteurs d'un coup d'œil, tout le détail par sections
 
 interface HouseExtras {
-    stove: { found: boolean; on: boolean; since: number | null; stove: number | null; indoor: number | null; offset: number; alerting: 'away' | 'long' | null };
+    stove: { found: boolean; on: boolean; since: number | null; stove: number | null; indoor: number | null; offset: number; cooling?: boolean; alerting: 'away' | 'long' | null };
     balcony: { temperature: number | null; humidity: number | null; trend: 'up' | 'down' | null; today: { min: number; max: number } | null } | null;
     guard: { mode: 'alarm' | 'vacation'; since: number } | null;
 }
@@ -182,6 +182,8 @@ export function HouseCard({ sensors, onAdd }: { sensors: Sensor[]; onAdd: () => 
                             <li><span>Cuisinière</span><span className={stove.alerting ? 'leak' : stove.on ? 'warn' : 'muted'}>
                                 {stove.on && stove.since
                                     ? `chauffe depuis ${dur(now - stove.since)} · ${dec(stove.stove)}° sur la hotte`
+                                    : stove.cooling
+                                    ? `éteinte · la hotte refroidit (${dec(stove.stove)}°)`
                                     : 'éteinte'}</span></li>
                         )}
                         {extras?.guard && (

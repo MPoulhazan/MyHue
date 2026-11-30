@@ -5,6 +5,11 @@
  * - Allumée : la hotte dépasse la pièce (plus son écart habituel) de `onDelta`°,
  *   ou grimpe de `riseDelta`° en 10 min.
  * - Éteinte : l'écart redescend sous `offDelta`°.
+ * - Refroidit : encore chaude, mais la hotte a perdu au moins `coolShare` de sa chaleur (et
+ *   `coolMinDrop`°) depuis son pic, et continue de descendre (nouveau creux il y a moins de
+ *   `coolStaleMin` min). Un four a beaucoup d'inertie : l'écart met longtemps à passer sous
+ *   `offDelta`. Pendant ce temps, pas d'alerte. Un four ou une plaque oubliés restent stables
+ *   ou remontent : l'alerte revient.
  * - L'eau bout : l'humidité de la hotte bondit de `boilJump` points en 10 min.
  * L'écart habituel hotte − pièce s'apprend tout seul quand rien ne chauffe.
  */
@@ -20,11 +25,16 @@ export const DEFAULTS = {
     awayRepeatMin: 20,
     longCookMin: 90,
     longRepeatMin: 60,
+    coolShare: 0.4, // part de la chaleur (pic − référence) déjà perdue
+    coolMinDrop: 1.5, // et au moins tant de degrés sous le pic
+    coolStaleMin: 30, // plus de nouveau creux depuis 30 min = elle ne refroidit plus
 };
 
 const WINDOW_MS = 10 * 60_000;
 
-export const initialState = () => ({ on: false, since: null, offset: 1, peak: null, lastBoilAt: 0 });
+export const initialState = () => ({ on: false, since: null, offset: 1, peak: null, low: null, lowAt: null, cooling: false, lastBoilAt: 0 });
+
+const OFF = { on: false, since: null, peak: null, low: null, lowAt: null, cooling: false };
 
 /** Plus petite valeur de `prop` sur les 10 dernières minutes (hors mesure courante). */
 const minRecent = (samples, prop, now) => {
@@ -53,14 +63,28 @@ export const step = (state, { stove, humidity = null, indoor = null, samples = [
         // Rien ne chauffe : l'écart hotte − pièce sert de référence (glisse lentement)
         if (indoor != null && Math.abs(stove - indoor - s.offset) < 2) s.offset = s.offset * 0.95 + (stove - indoor) * 0.05;
         if (delta >= cfg.onDelta || rise >= cfg.riseDelta) {
-            Object.assign(s, { on: true, since: now, peak: stove });
+            Object.assign(s, { on: true, since: now, peak: stove, low: stove, lowAt: now, cooling: false });
             events.push('start');
         }
     } else {
-        s.peak = Math.max(s.peak ?? stove, stove);
+        // low : creux depuis le pic ou la dernière remontée ; lowAt : heure du dernier nouveau creux
+        // (null au pic et à une remontée : il faut redescendre pour parler de refroidissement)
+        if (s.peak == null || stove >= s.peak) Object.assign(s, { peak: stove, low: stove, lowAt: null });
+        else if (s.low == null || stove < s.low) Object.assign(s, { low: stove, lowAt: now });
+        else if (stove - s.low >= cfg.riseDelta) Object.assign(s, { low: stove, lowAt: null });
+
         if (delta <= cfg.offDelta && now - s.since >= cfg.minOnMin * 60_000) {
-            Object.assign(s, { on: false, since: null, peak: null });
+            Object.assign(s, OFF);
             events.push('stop');
+        } else {
+            const excess = s.peak - base;
+            const shed = s.peak - stove;
+            const falling = s.lowAt != null && now - s.lowAt <= cfg.coolStaleMin * 60_000;
+            const cooling = excess > 0 && shed >= cfg.coolMinDrop && shed >= cfg.coolShare * excess && falling;
+            if (cooling !== s.cooling) {
+                s.cooling = cooling;
+                events.push(cooling ? 'cooling' : 'reheat');
+            }
         }
     }
 
@@ -76,8 +100,8 @@ export const step = (state, { stove, humidity = null, indoor = null, samples = [
  * Alerte « cuisinière oubliée » à envoyer maintenant, ou null.
  * @param p { on, since, away (personne / mode garde), awaySince, lastAwayAlertAt, lastLongAlertAt, mutedUntil, now }
  */
-export const alertDue = ({ on, since, away, awaySince, lastAwayAlertAt = 0, lastLongAlertAt = 0, mutedUntil = 0, now = Date.now() }, cfg = DEFAULTS) => {
-    if (!on || !since || now < mutedUntil) return null;
+export const alertDue = ({ on, since, cooling = false, away, awaySince, lastAwayAlertAt = 0, lastLongAlertAt = 0, mutedUntil = 0, now = Date.now() }, cfg = DEFAULTS) => {
+    if (!on || !since || cooling || now < mutedUntil) return null;
     const awayFor = away && awaySince ? (now - Math.max(awaySince, since)) / 60_000 : 0;
     if (away && awayFor >= cfg.awayAfterMin && now - lastAwayAlertAt >= cfg.awayRepeatMin * 60_000) return 'away';
     const cooking = (now - since) / 60_000;
@@ -101,4 +125,4 @@ export const alertText = (kind, { since, stove, now = Date.now(), tz = 'America/
 export const smokeContext = ({ on, since, stove, now = Date.now() }) =>
     on && since ? `🍳 La cuisinière chauffe depuis ${dur(now - since)} (${fmt(stove)}° sur la hotte).` : '🍳 La cuisinière ne chauffe pas en ce moment.';
 
-export const statusText = ({ on, since, now = Date.now() }) => (on && since ? `allumée depuis ${dur(now - since)}` : 'éteinte');
+export const statusText = ({ on, since, cooling = false, now = Date.now() }) => (on && cooling ? 'éteinte, la hotte refroidit' : on && since ? `allumée depuis ${dur(now - since)}` : 'éteinte');
