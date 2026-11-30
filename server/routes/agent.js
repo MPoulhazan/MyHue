@@ -21,6 +21,8 @@ import * as advent from '../advent.js';
 import { isAdventCommand } from '../adventLogic.js';
 import * as veillee from '../veillee.js';
 import { veilleeCommand } from '../veilleeLogic.js';
+import { fireplaceCommand } from '../fireplaceLogic.js';
+import * as fireplace from '../fireplace.js';
 import * as noel from '../noel.js';
 import { isSantaQuestion } from '../noelLogic.js';
 import { christmasSeason } from '../seasonLogic.js';
@@ -123,6 +125,13 @@ router.post('/api/agent', async (req, res) => {
         if (veilleeCmd) {
             const speech = await veillee.voiceAnswer(veilleeCmd).catch((e) => `La veillée n’a pas pu démarrer : ${e.message}.`);
             return res.json({ message: speech, actions: [], actionResults: [], tier: 'local', intent: 'veillee' });
+        }
+
+        // Niveau 0 : « Allume la cheminée » : la table basse en feu de cheminée (effet natif Hue)
+        const fireCmd = fireplaceCommand(message);
+        if (fireCmd) {
+            const speech = await fireplace.voiceAnswer(fireCmd).catch((e) => `La cheminée n’a pas répondu : ${e.message}.`);
+            return res.json({ message: speech, actions: [], actionResults: [], tier: 'local', intent: 'fireplace' });
         }
 
         // Niveau 0 : « Est-ce qu'il est passé ? » (le père Noël)

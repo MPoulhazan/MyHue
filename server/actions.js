@@ -104,6 +104,13 @@ const runAction = async (action, source) => {
             return { action, result };
         }
 
+        // Table basse en feu de cheminée (effet natif Hue), pour le cube, les automatismes, le MCP
+        case 'fireplace': {
+            const fireplace = await import('./fireplace.js');
+            const result = action.on === false ? await fireplace.turnOff(source) : await fireplace.turnOn(source);
+            return { action, result };
+        }
+
         // Google Cast
         case 'cast_media': {
             const device = findCastDevice(action.deviceName);

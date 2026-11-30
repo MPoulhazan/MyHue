@@ -294,3 +294,16 @@ export const hueV2Get = async (resource) => {
     });
     return data;
 };
+
+/** Écriture dans l'API v2 du pont (effets natifs : feu de cheminée, bougie…). */
+export const hueV2Put = async (resource, id, body) => {
+    if (!BRIDGE_IP || !USERNAME) throw new Error('Hue Bridge not configured');
+    if (!/^[a-z_]+$/.test(resource) || !/^[0-9a-f-]{36}$/.test(id)) throw new Error('ressource invalide');
+    const https = await import('https');
+    const { data } = await axios.put(`https://${BRIDGE_IP}/clip/v2/resource/${resource}/${id}`, body, {
+        headers: { 'hue-application-key': USERNAME },
+        httpsAgent: new https.Agent({ rejectUnauthorized: false }),
+        timeout: 8000,
+    });
+    return data;
+};
