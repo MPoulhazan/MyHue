@@ -21,7 +21,7 @@ import * as advent from '../advent.js';
 import { isAdventCommand } from '../adventLogic.js';
 import * as veillee from '../veillee.js';
 import { veilleeCommand } from '../veilleeLogic.js';
-import { fireplaceCommand } from '../fireplaceLogic.js';
+import { fireplaceCommand, effectCommand } from '../fireplaceLogic.js';
 import * as fireplace from '../fireplace.js';
 import * as noel from '../noel.js';
 import { isSantaQuestion } from '../noelLogic.js';
@@ -127,8 +127,8 @@ router.post('/api/agent', async (req, res) => {
             return res.json({ message: speech, actions: [], actionResults: [], tier: 'local', intent: 'veillee' });
         }
 
-        // Niveau 0 : « Allume la cheminée » : la table basse en feu de cheminée (effet natif Hue)
-        const fireCmd = fireplaceCommand(message);
+        // Niveau 0 : « Allume la cheminée », « table basse en bougie » : effets natifs Hue du ruban
+        const fireCmd = fireplaceCommand(message) || effectCommand(message);
         if (fireCmd) {
             const speech = await fireplace.voiceAnswer(fireCmd).catch((e) => `La cheminée n’a pas répondu : ${e.message}.`);
             return res.json({ message: speech, actions: [], actionResults: [], tier: 'local', intent: 'fireplace' });

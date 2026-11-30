@@ -38,3 +38,52 @@ test('corps v2 et support de l’effet', () => {
     assert.equal(supportsFire({ effects: { effect_values: ['no_effect'] } }), false);
     assert.equal(supportsFire(null), false);
 });
+
+import { effectCommand, shouldLightOnReturn, cinemaPlan, isEvening, RETURN_WINDOW } from './fireplaceLogic.js';
+
+test('effectCommand: table basse, ruban ou effet obligatoire', () => {
+    assert.deepEqual(effectCommand('Table basse en bougie'), { effect: 'candle' });
+    assert.deepEqual(effectCommand("mets l'effet sous l'eau"), { effect: 'underwater' });
+    assert.deepEqual(effectCommand('effet cosmos'), { effect: 'cosmos' });
+    assert.deepEqual(effectCommand('ruban en étincelles'), { effect: 'sparkle' });
+    assert.deepEqual(effectCommand("enlève l'effet"), { effect: 'no_effect' });
+    // La scène « Bougie » du salon garde sa phrase
+    assert.equal(effectCommand('lance la scène bougie'), null);
+    assert.equal(effectCommand('allume la table basse'), null);
+});
+
+const at = (h, m = 0) => h * 60 + m;
+const NOW = 1_800_000_000_000;
+const base = { minutes: at(17, 30), outdoorTemp: 1, wasEmpty: false, prevDoorAt: NOW - 40 * 60_000, now: NOW, doneToday: false };
+
+test('retour de balade : froid, 16 h 30 – 19 h, après une vraie sortie, une fois par jour', () => {
+    assert.equal(shouldLightOnReturn(base), true);
+    assert.equal(shouldLightOnReturn({ ...base, prevDoorAt: null, wasEmpty: true }), true);
+    assert.equal(shouldLightOnReturn({ ...base, outdoorTemp: 8 }), false);
+    assert.equal(shouldLightOnReturn({ ...base, outdoorTemp: null }), false);
+    assert.equal(shouldLightOnReturn({ ...base, minutes: RETURN_WINDOW.from - 1 }), false);
+    assert.equal(shouldLightOnReturn({ ...base, minutes: at(19) }), false);
+    assert.equal(shouldLightOnReturn({ ...base, doneToday: true }), false);
+    // On sort (la porte n'avait pas bougé depuis des heures) : pas de feu
+    assert.equal(shouldLightOnReturn({ ...base, prevDoorAt: NOW - 5 * 3600_000 }), false);
+    // Aller-retour aux poubelles
+    assert.equal(shouldLightOnReturn({ ...base, prevDoorAt: NOW - 3 * 60_000 }), false);
+});
+
+test('cinemaPlan : allumées à 20 %, étagère éteinte, le reste ne bouge pas', () => {
+    const plan = cinemaPlan([
+        { id: '1', name: 'Bibliothèque', on: true, dimmable: true },
+        { id: '5', name: 'Plante', on: true, dimmable: true },
+        { id: '12', name: 'Plafond', on: false, dimmable: true },
+        { id: '14', name: 'Étagère', on: true, dimmable: false },
+        { id: '18', name: 'Entrée', on: true, dimmable: true },
+    ]);
+    assert.deepEqual(plan, { dim: ['1', '5'], off: ['14'] });
+});
+
+test('isEvening : de 17 h à 4 h, ou dès la nuit tombée', () => {
+    assert.equal(isEvening(at(20)), true);
+    assert.equal(isEvening(at(2)), true);
+    assert.equal(isEvening(at(14)), false);
+    assert.equal(isEvening(at(16, 40), true), true);
+});

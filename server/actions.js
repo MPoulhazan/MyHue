@@ -107,7 +107,7 @@ const runAction = async (action, source) => {
         // Table basse en feu de cheminée (effet natif Hue), pour le cube, les automatismes, le MCP
         case 'fireplace': {
             const fireplace = await import('./fireplace.js');
-            const result = action.on === false ? await fireplace.turnOff(source) : await fireplace.turnOn(source);
+            const result = action.on === false ? await fireplace.turnOff(source) : await fireplace.turnOn(source, action.effect || 'fire');
             return { action, result };
         }
 

@@ -4,7 +4,7 @@
  * - Face du dessus = ambiance : on retourne le cube (quart ou demi-tour), la face qui arrive
  *   en haut choisit sa scène. Six faces, six ambiances, réglables.
  * - Tourner à plat = luminosité du salon ; volume de l'enceinte si de la musique joue dessus.
- * - Double tape sur la table = pause / lecture sur l'enceinte du salon.
+ * - Double tape sur la table = feu de cheminée sous la table basse, allumé ou éteint.
  * - Secouer = salon éteint, ou rallumé sur l'ambiance de la face du dessus.
  * - Glisser = couleurs au hasard dans toute la maison.
  * - Chute = petite plainte sur l'enceinte (pas la nuit).
@@ -16,6 +16,7 @@ import * as zigbeeService from './zigbeeService.js';
 import * as castService from './castService.js';
 import * as journal from './journal.js';
 import * as moments from './moments.js';
+import * as fireplace from './fireplace.js';
 import { executeActions } from './actions.js';
 import { announce, getSpeakers } from './briefing.js';
 import { localParts } from './cooper.js';
@@ -158,12 +159,8 @@ const handle = async ({ gesture, face: side, angle }) => {
             return;
         }
         case 'tap': {
-            const device = salonCast();
-            if (!device) return;
-            const np = castService.getNowPlaying();
-            const command = np?.deviceId === device.id && !np.paused ? 'pause' : 'play';
-            await castService.controlPlayback(device.id, command);
-            remember('tap', command === 'pause' ? 'Musique en pause' : 'Musique relancée');
+            const lit = await fireplace.toggle('cube');
+            remember('tap', lit ? 'Cheminée allumée' : 'Cheminée éteinte');
             return;
         }
         case 'shake': {

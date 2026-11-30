@@ -16,6 +16,8 @@ import * as youtube from './youtubeService.js';
 import * as thermostat from './thermostat.js';
 import { hueClient, hueBaseUrl, restoreLight } from './hue.js';
 import { getYtDlpVideoUrl } from './ytdlp.js';
+import * as fireplace from './fireplace.js';
+import { pickFireplaceLight } from './fireplaceLogic.js';
 import { christmasSeason } from './seasonLogic.js';
 import { VEILLEE_MS, FIRE_ROOMS, veilleeAvailable, fireLightPlan, emberState, flameStep, cozyTarget } from './veilleeLogic.js';
 
@@ -82,17 +84,31 @@ export async function fireLights() {
 }
 
 async function startFire() {
-    const lights = await fireLights();
+    const all = await fireLights();
+    // La table basse a le vrai effet Hue « Feu de cheminée » : elle sort du plan simulé
+    const table = pickFireplaceLight(all, (process.env.FIREPLACE_LIGHT || '').trim());
+    const lights = table ? all.filter((l) => l.id !== table.id) : all;
     const plan = fireLightPlan(lights);
     const before = {};
     for (const l of lights) if ([...plan.off, ...plan.flame, ...plan.ember].includes(l.id)) before[l.id] = l.state;
+    let nativeFire = null;
+    if (table) {
+        try {
+            const res = await fireplace.turnOn('veillée');
+            before[table.id] = table.state;
+            nativeFire = res.native ? table.id : null;
+            if (!res.native) plan.flame.push(table.id); // pas d'effet natif : flammes simulées comme avant
+        } catch (e) {
+            console.warn(`veillée: table basse: ${e.message}`);
+        }
+    }
     const put = (id, state) => hueClient.put(`/lights/${id}/state`, state).catch((e) => console.warn(`veillée: lampe ${id}: ${e.message}`));
     await Promise.all([
         ...plan.off.map((id) => put(id, { on: false, transitiontime: 30 })),
         ...plan.ember.map((id) => put(id, emberState())),
         ...plan.flame.map((id) => put(id, flameStep())),
     ]);
-    return { before, flame: plan.flame };
+    return { before, flame: plan.flame, nativeFire };
 }
 
 function runFlames() {
@@ -166,6 +182,7 @@ export async function start(source = 'écran', now = Date.now()) {
         source,
         lights: fire?.before || {},
         flame: fire?.flame || [],
+        nativeFire: fire?.nativeFire || null,
         tv: log?.tv || null,
         log: log?.log || null,
         speaker,
@@ -189,6 +206,8 @@ export async function stop(source = 'écran') {
 
     const notes = [];
     await settle('Lampes', async () => {
+        // L'effet d'abord, sinon la table basse garderait le feu par-dessus la couleur d'avant
+        if (was.nativeFire) await fireplace.clearEffect().catch(() => {});
         for (const [id, before] of Object.entries(was.lights || {})) await restoreLight(id, before).catch(() => {});
     }, notes);
     if (was.tv) {

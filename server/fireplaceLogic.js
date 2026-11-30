@@ -59,3 +59,79 @@ export function fireplaceCommand(text) {
     if (/\b(allume\w*|mets?|mettre|lance\w*|active\w*|demarre\w*|fais|faire|mode|ouvre)\b/.test(t)) return 'on';
     return null;
 }
+
+// ── Autres effets natifs du ruban ───────────────────────────────────────────
+
+/** Effets Hue v2 → mots compris et nom dit à voix haute. */
+export const EFFECTS = [
+    { id: 'candle', label: 'bougie', words: /\bbougies?\b/ },
+    { id: 'sparkle', label: 'étincelles', words: /\b(etincelles?|scintill\w*|paillettes?)\b/ },
+    { id: 'underwater', label: 'sous l’eau', words: /\b(sous l eau|ocean|aquarium)\b/ },
+    { id: 'cosmos', label: 'cosmos', words: /\b(cosmos|galaxie|etoiles?|espace)\b/ },
+    { id: 'prism', label: 'prisme', words: /\b(prisme|arc en ciel)\b/ },
+    { id: 'opal', label: 'opale', words: /\bopale?\b/ },
+    { id: 'glisten', label: 'miroitement', words: /\b(miroit\w*|reflets?)\b/ },
+    { id: 'sunbeam', label: 'rayon de soleil', words: /\brayons? de soleil\b/ },
+    { id: 'enchant', label: 'enchantement', words: /\b(enchant\w*|magique)\b/ },
+];
+
+export const effectLabel = (id) => (id === 'fire' ? 'feu de cheminée' : EFFECTS.find((e) => e.id === id)?.label || id);
+
+/**
+ * « Table basse en bougie », « mets l'effet sous l'eau », « effet cosmos », « enlève l'effet ».
+ * Il faut « table basse », « ruban » ou « effet » : la scène « Bougie » du salon garde sa phrase.
+ * @returns { effect: string } | null  (effect 'no_effect' = la lampe reste allumée, sans effet)
+ */
+export function effectCommand(text) {
+    const t = norm(text).replace(/[^a-z0-9]+/g, ' ');
+    if (!/\b(table basse|ruban|effets?)\b/.test(t)) return null;
+    if (/\b(enleve\w*|retire\w*|sans|arret\w*|stop\w*|coupe\w*)\b/.test(t) && /\beffets?\b/.test(t)) return { effect: 'no_effect' };
+    const hit = EFFECTS.find((e) => e.words.test(t));
+    return hit ? { effect: hit.id } : null;
+}
+
+// ── Retour de la balade de Cooper par temps froid ───────────────────────────
+
+export const RETURN_WINDOW = { from: 16 * 60 + 30, to: 19 * 60 }; // minutes depuis minuit
+export const COLD_BELOW = 5; // °C dehors
+export const WALK_MIN_MS = 10 * 60_000; // une sortie plus courte n'est pas une balade (poubelles, colis)
+export const WALK_MAX_MS = 3 * 3600_000;
+
+/**
+ * La porte d'entrée s'ouvre : est-ce le retour de balade qui mérite un feu ?
+ * - entre 16 h 30 et 19 h, moins de 5 °C dehors, pas déjà fait aujourd'hui ;
+ * - la maison était vide (téléphones partis), ou la porte s'était ouverte 10 min à 3 h plus tôt (la sortie).
+ */
+export function shouldLightOnReturn({ minutes, outdoorTemp, wasEmpty, prevDoorAt, now, doneToday }) {
+    if (doneToday) return false;
+    if (minutes < RETURN_WINDOW.from || minutes >= RETURN_WINDOW.to) return false;
+    if (typeof outdoorTemp !== 'number' || outdoorTemp >= COLD_BELOW) return false;
+    if (wasEmpty) return true;
+    const away = prevDoorAt ? now - prevDoorAt : 0;
+    return away >= WALK_MIN_MS && away <= WALK_MAX_MS;
+}
+
+// ── Mode cinéma (projecteur) ────────────────────────────────────────────────
+
+export const CINEMA_BRI = 51; // 20 %
+export const CINEMA_FROM = 17 * 60; // le soir seulement
+
+/**
+ * Plan du mode cinéma : les lampes allumées passent à 20 %, l'étagère s'éteint.
+ * Pièces de passage (entrée, buanderie) et lampes éteintes : on ne touche pas.
+ * @param lights [{ id, name, on, dimmable }]
+ */
+export function cinemaPlan(lights = []) {
+    const plan = { dim: [], off: [] };
+    for (const l of lights) {
+        if (!l.on) continue;
+        const name = norm(l.name);
+        if (/\b(entree|buanderie)\b/.test(name)) continue;
+        if (/\betagere\b/.test(name)) plan.off.push(l.id);
+        else if (l.dimmable) plan.dim.push(l.id);
+    }
+    return plan;
+}
+
+/** C'est le soir : de 17 h à 4 h du matin, ou plus tôt si la nuit est déjà tombée. */
+export const isEvening = (minutes, dark = false) => dark === true || minutes >= CINEMA_FROM || minutes < 4 * 60;
