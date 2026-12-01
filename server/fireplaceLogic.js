@@ -25,17 +25,25 @@ export function pickFireplaceLight(lights = [], wanted = '') {
     return null;
 }
 
-/** Luminosité du feu (%) : assez pour danser, pas assez pour éblouir sous la table. */
+/** Luminosité des autres effets (%) : assez pour danser, pas assez pour éblouir sous la table. */
 export const FIRE_BRIGHTNESS = 70;
 
-/** Sans l'effet natif (vieux firmware) : un orange bien chaud, fixe. */
-export const FALLBACK_STATE = { on: true, xy: [0.6, 0.38], bri: 180, transitiontime: 10 };
+/**
+ * Le feu tel que réglé dans l'appli Hue le 2026-11-30 (lu sur le pont) : bas, orange profond, flammes
+ * un peu vives. Couleur et vitesse passent par effects_v2 ; sans effects_v2, l'effet par défaut.
+ */
+export const FIRE = { brightness: 19.76, xy: { x: 0.58, y: 0.38 }, speed: 0.6349 };
 
-/** Corps v2 : allumer en feu de cheminée. */
-export const fireOnBody = (brightness = FIRE_BRIGHTNESS) => ({
+/** Sans l'effet natif (vieux firmware) : un orange bien chaud, fixe. */
+export const FALLBACK_STATE = { on: true, xy: [FIRE.xy.x, FIRE.xy.y], bri: 50, transitiontime: 10 };
+
+/** Corps v2 : allumer en feu de cheminée (avec couleur et vitesse si la lampe connaît effects_v2). */
+export const fireOnBody = (v2Light = null) => ({
     on: { on: true },
-    dimming: { brightness },
-    effects: { effect: 'fire' },
+    dimming: { brightness: FIRE.brightness },
+    ...(v2Light?.effects_v2
+        ? { effects_v2: { action: { effect: 'fire', parameters: { color: { xy: FIRE.xy }, speed: FIRE.speed } } } }
+        : { effects: { effect: 'fire' } }),
 });
 
 /** Corps v2 : couper l'effet et éteindre (sinon le prochain allumage repartirait en feu). */

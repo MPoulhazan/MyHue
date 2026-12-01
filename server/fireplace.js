@@ -52,7 +52,7 @@ export async function turnOn(source = 'voix', effect = 'fire', light = null) {
     light ||= await findLight();
     circadian.markManual([light.id]);
     if (light.v2 && supports(light.v2, effect)) {
-        await hueV2Put('light', light.v2.id, effect === 'fire' ? fireOnBody() : { on: { on: true }, dimming: { brightness: FIRE_BRIGHTNESS }, effects: { effect } });
+        await hueV2Put('light', light.v2.id, effect === 'fire' ? fireOnBody(light.v2) : { on: { on: true }, dimming: { brightness: FIRE_BRIGHTNESS }, effects: { effect } });
         journal.log({ kind: 'fireplace', title: `Table basse : ${effectLabel(effect)}`, data: { source, light: light.name } });
         return { name: light.name, effect, native: true };
     }
