@@ -39,7 +39,7 @@ test('corps v2 et support de l’effet', () => {
     assert.equal(supportsFire(null), false);
 });
 
-import { effectCommand, shouldLightOnReturn, cinemaPlan, isEvening, RETURN_WINDOW } from './fireplaceLogic.js';
+import { effectCommand, shouldLightOnReturn, cinemaPlan, isEvening, cinemaCommand, cinemaRelevance, RETURN_WINDOW } from './fireplaceLogic.js';
 
 test('effectCommand: table basse, ruban ou effet obligatoire', () => {
     assert.deepEqual(effectCommand('Table basse en bougie'), { effect: 'candle' });
@@ -86,4 +86,26 @@ test('isEvening : de 17 h à 4 h, ou dès la nuit tombée', () => {
     assert.equal(isEvening(at(2)), true);
     assert.equal(isEvening(at(14)), false);
     assert.equal(isEvening(at(16, 40), true), true);
+});
+
+test('cinemaCommand : sortir du mode cinéma, projecteur toujours allumé', () => {
+    assert.equal(cinemaCommand('Sors du mode cinéma'), 'exit');
+    assert.equal(cinemaCommand('quitte le mode cinéma'), 'exit');
+    assert.equal(cinemaCommand('arrête le mode cinema'), 'exit');
+    assert.equal(cinemaCommand('Fin du cinéma'), 'exit');
+    assert.equal(cinemaCommand('désactive le mode cinéma'), 'exit');
+    // Pendant une séance seulement : « lumière normale »
+    assert.equal(cinemaCommand('remets la lumière normale', true), 'exit');
+    assert.equal(cinemaCommand('remets la lumière normale', false), null);
+    assert.equal(cinemaCommand('les lumières d’avant', true), 'exit');
+    // Pas un ordre de sortie
+    assert.equal(cinemaCommand('mets le mode cinéma'), null);
+    assert.equal(cinemaCommand('le mode cinéma est actif ?'), null);
+    assert.equal(cinemaCommand('allume la lumière du salon', true), null);
+});
+
+test('cinemaRelevance : une carte seulement pendant la séance', () => {
+    assert.equal(cinemaRelevance({ active: true }).relevance, 'now');
+    assert.equal(cinemaRelevance({ active: false }).relevance, 'hidden');
+    assert.equal(cinemaRelevance(null).relevance, 'hidden');
 });

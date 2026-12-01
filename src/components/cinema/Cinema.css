@@ -1,0 +1,7 @@
+/* Mode cinéma : la carte de l'accueil, pendant une séance au projecteur */
+.cinema-btn {
+    height: 52px; border: 1px solid var(--h-line-2); border-radius: 14px; background: transparent; color: var(--h-text);
+    font-family: inherit; font-size: 16px; font-weight: 700; cursor: pointer;
+}
+.cinema-btn:disabled { opacity: 0.65; }
+.cinema-note { color: var(--h-muted); font-size: 13px; }

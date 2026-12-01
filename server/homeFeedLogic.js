@@ -10,7 +10,7 @@
 export const RELEVANCES = ['alert', 'now', 'calm', 'hidden'];
 
 /** Ordre du registre : il départage deux widgets de même pertinence. */
-export const WIDGET_ORDER = ['guard', 'city', 'advent', 'veillee', 'tonight', 'cooper', 'mail', 'music', 'house', 'moves', 'sky', 'journal'];
+export const WIDGET_ORDER = ['guard', 'city', 'advent', 'veillee', 'cinema', 'tonight', 'cooper', 'mail', 'music', 'house', 'moves', 'sky', 'journal'];
 
 /** Cooper reste toujours une carte : c'est le widget préféré de la maison. */
 export const DEFAULT_PINS = Object.fromEntries(WIDGET_ORDER.map((id) => [id, id === 'cooper' ? 'always' : 'auto']));
@@ -20,6 +20,7 @@ export const MAX_CARDS = 5;
 
 import { adventRelevance } from './adventLogic.js';
 import { veilleeRelevance } from './veilleeLogic.js';
+import { cinemaRelevance } from './fireplaceLogic.js';
 import { tonightRelevance } from './tonightLogic.js';
 
 const TZ = 'America/Toronto';
@@ -243,6 +244,7 @@ export function buildFeed(d, pins = {}, now = Date.now(), tz = TZ) {
         cityRelevance(d.city),
         adventRelevance(d.advent),
         veilleeRelevance(d.veillee, d.veillee?.season),
+        cinemaRelevance(d.cinema),
         tonightRelevance(d.tonight),
         cooperRelevance(d.cooper),
         mailRelevance(d.mail),

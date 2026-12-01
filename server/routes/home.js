@@ -30,6 +30,7 @@ import * as circadian from '../circadian.js';
 import * as cooper from '../cooper.js';
 import * as advent from '../advent.js';
 import * as veillee from '../veillee.js';
+import * as cinema from '../cinema.js';
 import * as noel from '../noel.js';
 import { christmasSeason } from '../seasonLogic.js';
 import { snowIntensity } from '../christmasMusic.js';
@@ -295,6 +296,18 @@ router.post('/api/veillee/start', async (_req, res) => {
 router.post('/api/veillee/stop', async (_req, res) => {
     try {
         const status = await veillee.stop('écran');
+        homeFeed.invalidate();
+        res.json(status);
+    } catch (err) {
+        res.status(400).json({ error: err.message });
+    }
+});
+
+// Mode cinéma (projecteur) : remettre la lumière normale sans éteindre le projecteur
+router.get('/api/cinema', (_req, res) => res.json(cinema.getStatus()));
+router.post('/api/cinema/exit', async (_req, res) => {
+    try {
+        const status = await cinema.exit('écran');
         homeFeed.invalidate();
         res.json(status);
     } catch (err) {

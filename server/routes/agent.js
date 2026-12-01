@@ -21,7 +21,8 @@ import * as advent from '../advent.js';
 import { isAdventCommand } from '../adventLogic.js';
 import * as veillee from '../veillee.js';
 import { veilleeCommand } from '../veilleeLogic.js';
-import { fireplaceCommand, effectCommand } from '../fireplaceLogic.js';
+import { fireplaceCommand, effectCommand, cinemaCommand } from '../fireplaceLogic.js';
+import * as cinema from '../cinema.js';
 import * as fireplace from '../fireplace.js';
 import * as noel from '../noel.js';
 import { isSantaQuestion } from '../noelLogic.js';
@@ -118,6 +119,12 @@ router.post('/api/agent', async (req, res) => {
             if (sky) {
                 return res.json({ message: skySpeech(sky), actions: [], actionResults: [], tier: 'local', intent: 'sky' });
             }
+        }
+
+        // Niveau 0 : « Sors du mode cinéma », « lumière normale » pendant une séance (projecteur allumé)
+        if (cinemaCommand(message, cinema.getStatus().active)) {
+            const speech = await cinema.voiceAnswer().catch((e) => `Je n’ai pas pu remettre la lumière : ${e.message}.`);
+            return res.json({ message: speech, actions: [], actionResults: [], tier: 'local', intent: 'cinema' });
         }
 
         // Niveau 0 : « Lance la veillée », « fin de la veillée » (décembre)

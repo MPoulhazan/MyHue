@@ -135,3 +135,24 @@ export function cinemaPlan(lights = []) {
 
 /** C'est le soir : de 17 h à 4 h du matin, ou plus tôt si la nuit est déjà tombée. */
 export const isEvening = (minutes, dark = false) => dark === true || minutes >= CINEMA_FROM || minutes < 4 * 60;
+
+/**
+ * « Sors du mode cinéma », « arrête le mode cinéma », « fin du cinéma ».
+ * Pendant une séance, « remets la lumière normale » veut dire la même chose.
+ * @returns 'exit' | null
+ */
+export function cinemaCommand(text, active = false) {
+    const t = norm(text).replace(/[^a-z0-9]+/g, ' ');
+    if (/\bcinema\b/.test(t)) {
+        if (/\b(est|c est) (actif|active|allume)\b/.test(t)) return null;
+        return /\b(sor\w*|quitt\w*|arret\w*|stop\w*|fin|termin\w*|desactiv\w*|coupe\w*|enleve\w*|annule\w*|plus de)\b/.test(t) ? 'exit' : null;
+    }
+    if (active && /\b(lumieres?|eclairage) (normale?s?|habituel\w*|d avant)\b/.test(t)) return 'exit';
+    return null;
+}
+
+/** Carte « Cinéma » de l'accueil : seulement pendant une séance, pour remettre la lumière. */
+export function cinemaRelevance(status) {
+    if (status?.active) return { id: 'cinema', relevance: 'now', summary: 'lumières tamisées', until: null };
+    return { id: 'cinema', relevance: 'hidden', summary: status?.dismissed ? 'lumière remise' : 'pas de séance', until: null };
+}
