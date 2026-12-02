@@ -9,6 +9,7 @@ import * as broadlinkService from '../broadlinkService.js';
 import * as zigbeeService from '../zigbeeService.js';
 import * as sensorRegistry from '../sensorRegistry.js';
 import * as sensorPause from '../sensorPause.js';
+import * as house from '../house.js';
 import * as haService from '../haService.js';
 import * as journal from '../journal.js';
 import * as builtins from '../builtins.js';
@@ -1198,6 +1199,25 @@ router.post('/api/zigbee/install-code', async (req, res) => {
         res.status(503).json({ error: err.message });
     }
 });
+
+// --- Maquette 3D (maison de poupée) ---
+
+router.get('/api/house', (_req, res) => res.json(house.get()));
+router.put('/api/house/layout', (req, res) => {
+    try {
+        res.json(house.setLayout(req.body));
+    } catch (err) {
+        res.status(400).json({ error: err.message });
+    }
+});
+router.put('/api/house/lamps/:id', (req, res) => {
+    try {
+        res.json(house.placeLamp(req.params.id, req.body || {}));
+    } catch (err) {
+        res.status(400).json({ error: err.message });
+    }
+});
+router.delete('/api/house/lamps/:id', (req, res) => res.json(house.removeLamp(req.params.id)));
 
 // --- Journal ---
 

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import axios from 'axios';
 import { useHomeData } from '../hooks/useHome';
 import { Icon } from '../components/Icon';
@@ -57,6 +57,7 @@ export function Lights() {
                         </span>
                     )}
                     <SunToggle />
+                    <Link to="/maison" className="ghost-btn"><Icon name="home" size={18} strokeWidth={2} />Vue 3D</Link>
                     {ids.length > 0 && (
                         <button type="button" className="ghost-btn" onClick={() => home.setLevel(ids, onCount ? 0 : 70)}>
                             {onCount ? 'Tout éteindre' : 'Tout allumer'}

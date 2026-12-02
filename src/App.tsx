@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { AppShell } from './components/shell/AppShell';
 import { Music } from './pages/Music';
@@ -19,6 +20,9 @@ import { Advent } from './pages/Advent';
 import { Outings } from './pages/Outings';
 import { NosSorties } from './pages/NosSorties';
 
+// three.js est lourd : chargé seulement quand on ouvre la maquette
+const House3D = lazy(() => import('./pages/House3D'));
+
 function App() {
     return (
         <Router>
@@ -32,6 +36,7 @@ function App() {
                     <Route path="/nos-sorties" element={<NosSorties />} />
                     <Route path="/avent" element={<Advent />} />
                     <Route path="/lights" element={<Lights />} />
+                    <Route path="/maison" element={<Suspense fallback={null}><House3D /></Suspense>} />
                     <Route path="/climate" element={<Climate />} />
                     <Route path="/climate/weather" element={<Weather />} />
                     <Route path="/music" element={<Music />} />
