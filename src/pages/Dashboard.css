@@ -280,6 +280,10 @@ a.weather-pill:hover { background: var(--h-surface-2); }
 .night-line { display: flex; align-items: center; gap: 40px; font-size: 22px; }
 .night-line.small { gap: 10px; font-size: 18px; }
 .night strong { font-weight: 600; color: #b5b7ae; }
+.night { overflow: hidden; }
+.night > :not(.night-moon) { position: relative; z-index: 1; text-shadow: 0 0 24px #000, 0 0 48px #000; }
+.night-moon { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); pointer-events: none; }
+.night:has(.night-moon) .night-time { color: #b9bbb2; }
 
 /* Écrans moyens : la colonne de droite passe sous le reste */
 @media (max-width: 1180px) {
