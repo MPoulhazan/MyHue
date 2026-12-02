@@ -1,10 +1,10 @@
 /* Maquette 3D : la scène prend toute la place, le panneau d'édition se glisse à droite */
 .house { gap: 16px; }
 .house .home-top { flex: none; }
-.house-body { height: calc(100dvh - 150px); min-height: 420px; display: grid; grid-template-columns: 1fr; gap: 16px; }
+.house-body { height: calc(100dvh - 260px); min-height: 300px; display: grid; grid-template-columns: 1fr; gap: 16px; }
 .house-body.editing { grid-template-columns: 1fr 280px; }
 .house-canvas {
-  position: relative; min-height: 420px; border-radius: 24px; overflow: hidden;
+  position: relative; min-height: 300px; border-radius: 24px; overflow: hidden;
   background: radial-gradient(ellipse at 50% 35%, #23261f 0%, var(--h-bg) 75%);
   border: 1px solid var(--h-line);
   touch-action: none;
@@ -59,3 +59,4 @@
   .house-body.editing { grid-template-columns: 1fr; }
   .house-panel { max-height: 40vh; }
 }
+.house-floor { font-size: 13px; font-weight: 700; color: var(--h-text); padding: 4px 12px; border-radius: 999px; background: rgba(20, 21, 19, 0.75); white-space: nowrap; }

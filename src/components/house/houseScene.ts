@@ -18,7 +18,7 @@ export interface SceneLamp {
 
 const WALL_H = 1.25;
 const WALL_T = 0.1;
-const FLOOR_GAP = 3.4; // écart vertical entre les niveaux quand on les voit tous les deux
+const FLOOR_GAP = 3; // écart entre les niveaux posés côte à côte en vue « Tout »
 
 const PALETTE = {
     wall: 0xe8e2d6,
@@ -146,12 +146,17 @@ export class HouseScene {
     setLayout(layout: Layout) {
         for (const { group } of this.floors.values()) this.scene.remove(group);
         this.floors.clear();
+        // Vue « Tout » : chaque niveau suivant se pose à gauche du précédent (vus du dessus, empilés ils se cachent)
+        let left = Infinity;
         layout.floors.forEach((f, i) => {
             const group = new THREE.Group();
             group.name = f.id;
             const ground = this.buildFloor(f, group);
             this.scene.add(group);
-            this.floors.set(f.id, { group, ground, base: -i * FLOOR_GAP, floor: f });
+            const box = new THREE.Box3().setFromObject(group);
+            const base = i === 0 ? 0 : left - FLOOR_GAP - box.max.x;
+            left = Math.min(left, box.min.x + base);
+            this.floors.set(f.id, { group, ground, base, floor: f });
         });
         this.setView(this.view, false);
     }
@@ -239,7 +244,9 @@ export class HouseScene {
                 this.box(group, r, 0, h, mat(PALETTE.step));
             }
         }
-        for (const r of f.rooms || []) this.label(group, r.name, r.x, 0.05, r.z, 'house-room');
+        group.userData.rooms = (f.rooms || []).map((r) => this.label(group, r.name, r.x, 0.05, r.z, 'house-room'));
+        const [ra, rb, rc] = f.rect;
+        group.userData.title = this.label(group, f.name, (ra + rc) / 2, WALL_H + 0.6, rb, 'house-floor');
         for (const s of f.sensors || []) {
             const m = new THREE.Mesh(new THREE.SphereGeometry(0.07, 16, 12), mat(PALETTE.sensor, { emissive: 0xffffff, emissiveIntensity: 0.4 }));
             m.position.set(s.x, s.h, s.z);
@@ -276,6 +283,7 @@ export class HouseScene {
             obj.halo.position.y = spot.h;
             obj.light.position.y = spot.h + 0.15;
             obj.label.position.y = spot.h + 0.3;
+            obj.label.visible = floor.group.visible;
             (obj.stem.geometry as THREE.BufferGeometry).setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, spot.h, 0)]);
             this.paint(obj, l);
         }
@@ -321,7 +329,18 @@ export class HouseScene {
         for (const [id, f] of this.floors) {
             const solo = view !== 'all';
             f.group.visible = !solo || id === view;
-            f.group.position.y = solo ? 0 : f.base;
+            f.group.position.x = solo ? 0 : f.base;
+            // vue « Tout » : les petits niveaux n'affichent que leur nom, sinon les étiquettes se chevauchent
+            const first = f.base === 0;
+            for (const l of f.group.userData.rooms as CSS2DObject[]) l.visible = solo || first;
+            (f.group.userData.title as CSS2DObject).visible = !solo;
+            // les étiquettes HTML ne suivent pas la visibilité du groupe parent
+            const shown = f.group.visible;
+            f.group.traverse((o) => {
+                if (!(o instanceof CSS2DObject)) return;
+                if (!shown) o.visible = false;
+                else if (o.element.classList.contains('house-lamp') || o.element.classList.contains('house-sensor')) o.visible = true;
+            });
         }
         this.frame(animate);
     }
@@ -335,8 +354,9 @@ export class HouseScene {
         const size = box.getSize(new THREE.Vector3());
         const r = Math.max(size.x, size.z, size.y) * 0.95 + 2;
         const target = center.clone();
-        target.y = this.view === 'all' ? center.y : 0;
-        const pos = target.clone().add(new THREE.Vector3(0.25, 1.0, 1.05).normalize().multiplyScalar(r * 1.25));
+        target.y = 0;
+        const fit = (r * 1.05) / Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * Math.max(1, 1.5 / this.camera.aspect);
+        const pos = target.clone().add(new THREE.Vector3(0.15, 1.0, 0.85).normalize().multiplyScalar(Math.max(6, fit * 0.3)));
         if (!animate) {
             this.controls.target.copy(target);
             this.camera.position.copy(pos);
