@@ -29,17 +29,26 @@ export default function House3D() {
         axios.get('/api/house').then(({ data }) => setData(data)).catch(() => setError(true));
     }, []);
 
-    // La scène vit tant que l'écran est ouvert
+    // La scène vit tant que l'écran est ouvert ; elle ne se reconstruit que si le plan change vraiment
+    // (chaque lampe déplacée renvoie tout l'état du serveur, plan compris)
+    const layout = data?.layout;
+    const layoutKey = useMemo(() => (layout ? JSON.stringify(layout) : ''), [layout]);
+    const live = useRef({ view, editing, selected });
     useEffect(() => {
-        if (!hostRef.current || !data?.layout) return;
+        live.current = { view, editing, selected };
+    }, [view, editing, selected]);
+    useEffect(() => {
+        if (!hostRef.current || !layoutKey) return;
         const scene = new HouseScene(hostRef.current);
         sceneRef.current = scene;
-        scene.setLayout(data.layout);
+        scene.setLayout(JSON.parse(layoutKey));
+        scene.setView(live.current.view, false);
+        scene.setEditing(live.current.editing, live.current.selected);
         return () => {
             scene.dispose();
             sceneRef.current = null;
         };
-    }, [data?.layout]);
+    }, [layoutKey]);
 
     const lamps = useMemo(() => home.lights.map((l) => ({ id: l.id, name: l.name, color: l.color, level: l.level, reachable: l.reachable })), [home.lights]);
 
@@ -68,6 +77,8 @@ export default function House3D() {
             const h = data?.lamps[selected]?.h ?? 0.8;
             place(selected, { floor, x, z, h });
         };
+        scene.onLampPick = (id) => setSelected(id);
+        scene.onLampMove = (id, floor, x, z) => place(id, { floor, x, z, h: data?.lamps[id]?.h ?? 0.8 });
     }, [home, selected, data, place]);
 
     const remove = (id: string) => {
@@ -91,7 +102,7 @@ export default function House3D() {
                 <div className="home-hello">
                     <h1>La maison</h1>
                     <span className="muted">
-                        {editing ? 'Choisis une lampe, puis touche l’endroit où elle est' : onCount ? `${onCount} lampe${onCount > 1 ? 's' : ''} allumée${onCount > 1 ? 's' : ''} · touche une lampe pour l’allumer ou l’éteindre` : 'Tout est éteint · touche une lampe pour l’allumer'}
+                        {editing ? 'Fais glisser une lampe, ou choisis-la dans la liste puis touche le plan' : onCount ? `${onCount} lampe${onCount > 1 ? 's' : ''} allumée${onCount > 1 ? 's' : ''} · touche une lampe pour l’allumer ou l’éteindre` : 'Tout est éteint · touche une lampe pour l’allumer'}
                     </span>
                 </div>
                 <div className="home-top-right">

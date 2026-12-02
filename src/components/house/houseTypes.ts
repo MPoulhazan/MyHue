@@ -24,7 +24,8 @@ export interface Floor {
     rooms?: { name: string; x: number; z: number }[];
     furniture?: Furniture[];
     outside?: { name: string; rect: Rect }[];
-    stairs?: { rect: Rect; axis: 'x' | 'z'; up: 1 | -1 }[];
+    /** up : côté le plus haut (1 = fin du rectangle) ; down : l'escalier descend sous le plancher */
+    stairs?: { rect: Rect; axis: 'x' | 'z'; up: 1 | -1; down?: boolean }[];
     sensors?: { name: string; x: number; z: number; h: number }[];
 }
 

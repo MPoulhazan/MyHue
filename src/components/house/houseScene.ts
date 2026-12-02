@@ -88,6 +88,11 @@ export class HouseScene {
     onLampTap: (id: string) => void = () => {};
     /** Appelé en édition quand on touche le sol d'un niveau */
     onFloorTap: (floor: string, x: number, z: number) => void = () => {};
+    /** En édition : une ampoule touchée devient la lampe choisie */
+    onLampPick: (id: string) => void = () => {};
+    /** En édition : une ampoule glissée ailleurs sur son niveau */
+    onLampMove: (id: string, floor: string, x: number, z: number) => void = () => {};
+    private drag: { id: string; floor: string; moved: boolean; x?: number; z?: number } | null = null;
 
     private host: HTMLElement;
 
@@ -121,8 +126,17 @@ export class HouseScene {
         this.scene.add(moon);
 
         const el = this.renderer.domElement;
-        el.addEventListener('pointerdown', (e) => (this.down = { x: e.clientX, y: e.clientY, t: performance.now() }));
+        // capture : on passe avant OrbitControls pour pouvoir suspendre la rotation quand on attrape une lampe
+        el.addEventListener('pointerdown', (e) => {
+            this.down = { x: e.clientX, y: e.clientY, t: performance.now() };
+            this.grab(e);
+        }, { capture: true });
+        el.addEventListener('pointermove', (e) => this.move(e));
         el.addEventListener('pointerup', (e) => this.tap(e));
+        el.addEventListener('pointercancel', () => {
+            this.drag = null;
+            this.controls.enabled = true;
+        });
 
         this.resizeObs = new ResizeObserver(() => this.resize());
         this.resizeObs.observe(host);
@@ -193,7 +207,18 @@ export class HouseScene {
     }
 
     private buildFloor(f: Floor, group: THREE.Group): THREE.Mesh {
-        const ground = this.box(group, f.rect, -0.08, 0.08, mat(f.ground === 'tile' ? PALETTE.tile : PALETTE.wood));
+        const groundMat = mat(f.ground === 'tile' ? PALETTE.tile : PALETTE.wood);
+        const hole = (f.stairs || []).find((s) => s.down)?.rect;
+        let ground: THREE.Mesh;
+        if (!hole) ground = this.box(group, f.rect, -0.08, 0.08, groundMat);
+        else {
+            const [x1, z1, x2, z2] = f.rect;
+            const [h1, k1, h2, k2] = hole;
+            const parts: [number, number, number, number][] = [[x1, z1, h1, z2], [h2, z1, x2, z2], [h1, z1, h2, k1], [h1, k2, h2, z2]];
+            const pieces = parts.filter(([a, b, c, d]) => c - a > 0.01 && d - b > 0.01).map((r) => this.box(group, r, -0.08, 0.08, groundMat));
+            ground = pieces[0];
+            this.box(group, hole, -1.9, 0.05, mat(0x2a2620)); // fond de la cage d'escalier
+        }
         ground.userData.floor = f.id;
         // plancher sous les dehors (terrasse, balcon), un peu plus bas
         for (const o of f.outside || []) {
@@ -236,12 +261,15 @@ export class HouseScene {
             const n = 9;
             const along = s.axis === 'x' ? c - a : d - b;
             for (let i = 0; i < n; i++) {
-                const k = s.up > 0 ? i : n - 1 - i;
-                const h = ((k + 1) / n) * 0.9;
+                const k = s.up > 0 ? i : n - 1 - i; // 0 = marche la plus basse
+                // escalier qui monte : marches posées sur le sol ; qui descend : creusé sous le plancher
+                const top = s.down ? -((n - 1 - k) / n) * 1.8 : ((k + 1) / n) * 0.9;
+                const y0 = s.down ? -1.9 : 0;
+                const h = top - y0;
                 const r: [number, number, number, number] = s.axis === 'x'
                     ? [a + (along * i) / n, b, a + (along * (i + 1)) / n, d]
                     : [a, b + (along * i) / n, c, b + (along * (i + 1)) / n];
-                this.box(group, r, 0, h, mat(PALETTE.step));
+                this.box(group, r, y0, h, mat(PALETTE.step));
             }
         }
         group.userData.rooms = (f.rooms || []).map((r) => this.label(group, r.name, r.x, 0.05, r.z, 'house-room'));
@@ -282,7 +310,7 @@ export class HouseScene {
             obj.bulb.position.y = spot.h;
             obj.halo.position.y = spot.h;
             obj.light.position.y = spot.h + 0.15;
-            obj.label.position.y = spot.h + 0.3;
+            obj.label.position.y = spot.h;
             obj.label.visible = floor.group.visible;
             (obj.stem.geometry as THREE.BufferGeometry).setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, spot.h, 0)]);
             this.paint(obj, l);
@@ -392,29 +420,77 @@ export class HouseScene {
         }
     }
 
-    private tap(e: PointerEvent) {
-        const d = this.down;
-        this.down = null;
-        if (!d || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 8 || performance.now() - d.t > 600) return;
+    private aim(e: PointerEvent) {
         const rect = this.renderer.domElement.getBoundingClientRect();
         const ndc = new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
         this.raycaster.setFromCamera(ndc, this.camera);
+        return ndc;
+    }
+
+    /** Ampoule sous le doigt (le doigt est moins précis qu'une souris : cible élargie) */
+    private bulbAt(ndc: THREE.Vector2): string | null {
         const bulbs = [...this.lamps.values()].filter((o) => o.group.parent?.visible).map((o) => o.bulb);
-        // le doigt est moins précis qu'une souris : on agrandit la cible des ampoules
         const hit = this.raycaster.intersectObjects(bulbs, false)[0] || this.nearestBulb(ndc, bulbs);
-        if (hit && !this.editing) return this.onLampTap(hit.object.userData.lampId);
-        if (!this.editing) return;
+        return hit ? hit.object.userData.lampId : null;
+    }
+
+    /** Point du sol visé, en coordonnées du niveau (le niveau peut être décalé en vue « Tout ») */
+    private floorAt(only?: string): { floor: string; x: number; z: number } | null {
         for (const [id, f] of this.floors) {
-            if (!f.group.visible) continue;
-            const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -f.group.position.y);
+            if (!f.group.visible || (only && id !== only)) continue;
             const p = new THREE.Vector3();
-            if (!this.raycaster.ray.intersectPlane(plane, p)) continue;
-            const [x1, z1, x2, z2] = f.floor.rect;
+            if (!this.raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -f.group.position.y), p)) continue;
+            p.sub(f.group.position);
             const inside = (r: number[]) => p.x >= Math.min(r[0], r[2]) && p.x <= Math.max(r[0], r[2]) && p.z >= Math.min(r[1], r[3]) && p.z <= Math.max(r[1], r[3]);
-            if (inside([x1, z1, x2, z2]) || (f.floor.outside || []).some((o) => inside(o.rect))) {
-                return this.onFloorTap(id, Math.round(p.x * 100) / 100, Math.round(p.z * 100) / 100);
+            if (only || inside(f.floor.rect) || (f.floor.outside || []).some((o) => inside(o.rect))) {
+                return { floor: id, x: Math.round(p.x * 100) / 100, z: Math.round(p.z * 100) / 100 };
             }
         }
+        return null;
+    }
+
+    /** En édition : on attrape une ampoule et on la fait glisser (la rotation est suspendue) */
+    private grab(e: PointerEvent) {
+        if (!this.editing) return;
+        const id = this.bulbAt(this.aim(e));
+        if (!id) return;
+        this.drag = { id, floor: this.lamps.get(id)!.floor, moved: false };
+        this.controls.enabled = false;
+        this.onLampPick(id);
+    }
+
+    private move(e: PointerEvent) {
+        const d = this.drag;
+        if (!d) return;
+        this.aim(e);
+        const at = this.floorAt(d.floor);
+        const obj = this.lamps.get(d.id);
+        if (!at || !obj) return;
+        d.moved = true;
+        d.x = at.x;
+        d.z = at.z;
+        obj.group.position.set(at.x, 0, at.z);
+        this.requestRender();
+    }
+
+    private tap(e: PointerEvent) {
+        const d = this.down;
+        this.down = null;
+        const drag = this.drag;
+        if (drag) {
+            this.drag = null;
+            this.controls.enabled = true;
+            if (drag.moved && drag.x != null && drag.z != null) this.onLampMove(drag.id, drag.floor, drag.x, drag.z);
+            return;
+        }
+        if (!d || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 8 || performance.now() - d.t > 600) return;
+        const id = this.bulbAt(this.aim(e));
+        if (!this.editing) {
+            if (id) this.onLampTap(id);
+            return;
+        }
+        const at = this.floorAt();
+        if (at) this.onFloorTap(at.floor, at.x, at.z);
     }
 
     private nearestBulb(ndc: THREE.Vector2, bulbs: THREE.Mesh[]) {
