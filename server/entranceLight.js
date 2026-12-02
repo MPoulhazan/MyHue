@@ -148,6 +148,15 @@ export const countMotion = (session = {}, now = Date.now()) => {
     return { motions: n, lastMotionAt: now, long: Boolean(session.long) || n >= 2 };
 };
 
+/**
+ * Début d'une période d'allumage. Allumée par le détecteur (sans la porte), quelqu'un descend
+ * depuis l'appartement, souvent pour la buanderie : minuterie longue d'emblée, car le capteur
+ * (infrarouge) ne voit pas une personne qui bouge peu devant la machine. La porte qui s'ouvre
+ * ensuite (on sort, on rentre) ramène la minuterie courte.
+ */
+export const startSession = (kind, now = Date.now()) =>
+    kind === 'motion' ? { ...countMotion({}, now), long: true } : { motions: 0, long: false };
+
 // --- Ampoule ---
 
 let bulb = null; // { id, color, ct: {min,max} | null }
@@ -255,7 +264,7 @@ const turnOn = async (source, kind) => {
             const wasLong = owned.long;
             Object.assign(owned, countMotion(owned));
             if (owned.long && !wasLong) console.log(`💡 Lampe de l’entrée : quelqu’un est resté en bas, minuterie ${Math.round(config.longOffAfterSec / 60)} min`);
-        }
+        } else owned.long = false; // la porte s'ouvre : on sort ou on rentre, pas de buanderie
         return scheduleOff();
     }
     if (!builtins.allows('entrance.light', 'lamp')) return;
@@ -276,7 +285,7 @@ const turnOn = async (source, kind) => {
             await put(whiteState(scene, b.ct));
             builtins.ran('entrance.light', 'lamp', source);
             circadian.markManual([b.id]);
-            owned = { scene, ...(kind === 'motion' ? countMotion({}) : { motions: 0, long: false }) };
+            owned = { scene, ...startSession(kind) };
             scheduleOff();
         });
     } catch (err) {
