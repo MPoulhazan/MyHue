@@ -1023,12 +1023,12 @@ router.get('/api/sensors/registry', (_req, res) => {
 
 // { ieee, name, type, room?, outside?, automations?: ['door_left_open', ...] }
 router.post('/api/sensors/registry', (req, res) => {
-    const { ieee, name, type, room, outside, automations: templates } = req.body || {};
+    const { ieee, name, type, room, outside, access, automations: templates } = req.body || {};
     if (!ieee || !name || !type) {
         return res.status(400).json({ error: '"ieee", "name" et "type" sont requis' });
     }
     const previousName = sensorRegistry.find(ieee)?.name;
-    const entry = sensorRegistry.upsert({ ieee, name, type, room, outside });
+    const entry = sensorRegistry.upsert({ ieee, name, type, room, outside, access });
     automations.renameSensor(ieee, previousName, name);
     // Automatismes choisis dans l'assistant d'ajout
     const created = [];

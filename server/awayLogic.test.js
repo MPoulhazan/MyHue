@@ -81,3 +81,12 @@ test('roomsOnAt', () => {
     assert.deepEqual(roomsOnAt(plan, 155), ['salon', 'cuisine']);
     assert.deepEqual(roomsOnAt(plan, 200), []);
 });
+
+test('an access door opening alerts only when the home is empty and the alarm is off', async () => {
+    const { accessDoorAlert } = await import('./awayLogic.js');
+    assert.equal(accessDoorAlert({ access: true, entrance: false, phase: 'out', guardMode: null }), true);
+    assert.equal(accessDoorAlert({ access: true, entrance: false, phase: 'home', guardMode: null }), false);
+    assert.equal(accessDoorAlert({ access: true, entrance: false, phase: 'guard', guardMode: 'vacation' }), false);
+    assert.equal(accessDoorAlert({ access: false, entrance: false, phase: 'out', guardMode: null }), false);
+    assert.equal(accessDoorAlert({ access: true, entrance: true, phase: 'out', guardMode: null }), false);
+});

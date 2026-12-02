@@ -146,6 +146,7 @@ function SensorSheet({ sensor, rooms, onClose }: { sensor: Sensor; rooms: string
     const [type, setType] = useState(sensor.type);
     const [room, setRoom] = useState(sensor.room);
     const [outside, setOutside] = useState(sensor.outside);
+    const [access, setAccess] = useState(Boolean(sensor.access));
     const [saving, setSaving] = useState(false);
     const [confirmDelete, setConfirmDelete] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -155,7 +156,7 @@ function SensorSheet({ sensor, rooms, onClose }: { sensor: Sensor; rooms: string
         setSaving(true);
         setError(null);
         try {
-            await axios.post('/api/sensors/registry', { ieee: sensor.did, name: name.trim(), type, room, outside: type === 'door' && outside });
+            await axios.post('/api/sensors/registry', { ieee: sensor.did, name: name.trim(), type, room, outside: type === 'door' && outside, access: type === 'door' && access });
             onClose();
         } catch {
             setError('Enregistrement impossible, réessaie.');
@@ -207,6 +208,12 @@ function SensorSheet({ sensor, rooms, onClose }: { sensor: Sensor; rooms: string
                     <label className="check">
                         <input type="checkbox" checked={outside} onChange={(e) => setOutside(e.target.checked)} />
                         Elle donne sur l’extérieur (pilote le chauffage quand elle s’ouvre)
+                    </label>
+                )}
+                {type === 'door' && (
+                    <label className="check">
+                        <input type="checkbox" checked={access} onChange={(e) => setAccess(e.target.checked)} />
+                        On peut entrer par là (message si elle s’ouvre quand la maison est vide)
                     </label>
                 )}
 

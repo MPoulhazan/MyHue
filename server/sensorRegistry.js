@@ -48,9 +48,10 @@ export const getAll = () => load();
 
 /**
  * Ajoute ou met à jour un capteur dans le registre.
- * `room` : pièce Hue où il se trouve ; `outside` : ouverture vers l'extérieur (pilote le chauffage).
+ * `room` : pièce Hue où il se trouve ; `outside` : ouverture vers l'extérieur (pilote le chauffage) ;
+ * `access` : porte par où un intrus pourrait entrer (alerte quand la maison est vide).
  */
-export const upsert = ({ ieee, name, type, room, outside }) => {
+export const upsert = ({ ieee, name, type, room, outside, access }) => {
     const registry = load();
     const idx = registry.findIndex((e) => e.ieee === ieee);
     const previous = idx >= 0 ? registry[idx] : {};
@@ -61,6 +62,7 @@ export const upsert = ({ ieee, name, type, room, outside }) => {
         icon: ICON_MAP[type] || '📡',
         room: room !== undefined ? room : previous.room ?? null, // null = retiré de sa pièce
         outside: outside ?? previous.outside ?? false,
+        access: access ?? previous.access ?? false,
     };
     if (idx >= 0) {
         registry[idx] = entry;

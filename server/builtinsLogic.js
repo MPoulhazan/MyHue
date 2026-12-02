@@ -45,6 +45,7 @@ export const REGISTRY = [
     { id: 'companion.findings', area: 'Compagnon', name: 'Remarques du compagnon', desc: 'Piles faibles, capteurs muets, pièces trop chaudes ou trop humides…', channels: { telegram: 'Telegram' } },
     { id: 'health.zigbee', area: 'Maison', name: 'Zigbee en panne', desc: 'Les capteurs ne remontent plus (ou reviennent).', channels: { telegram: 'Telegram' } },
     { id: 'away.simulation', area: 'Absence', name: 'Maison vide depuis 12 h', desc: 'Message quand la simulation de présence démarre.', channels: { telegram: 'Telegram' } },
+    { id: 'away.accessDoor', area: 'Absence', name: 'Porte d’accès ouverte', desc: 'Une porte par où on peut entrer (escalier de secours…) s’ouvre alors que personne n’est à la maison.', channels: { telegram: 'Telegram' } },
     { id: 'digest.weekly', area: 'Maison', name: 'Bilan de la semaine', desc: 'Le dimanche, le résumé de la semaine sur Telegram.', channels: { telegram: 'Telegram' } },
     // Sécurité : toujours actifs
     { id: 'alarm', area: 'Sécurité', name: 'Alarme fumée ou fuite', desc: 'Lampes en rouge et annonce sur toutes les enceintes.', channels: { voice: 'Toutes les enceintes', lamp: 'Lampes de la maison' }, locked: true },

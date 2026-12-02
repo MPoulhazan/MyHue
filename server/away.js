@@ -23,7 +23,7 @@ import * as sensorRegistry from './sensorRegistry.js';
 import * as journal from './journal.js';
 import * as notifier from './notifier.js';
 import { hueClient, hueBaseUrl } from './hue.js';
-import { phaseOf, radioAt, radioHours, isDark, ARRIVAL_DEDUP_MS, RETURN_HOLD_MS } from './awayLogic.js';
+import { phaseOf, radioAt, radioHours, isDark, accessDoorAlert, ARRIVAL_DEDUP_MS, RETURN_HOLD_MS } from './awayLogic.js';
 
 const FILE = dataFile('away.json');
 const TZ = process.env.TZ || 'America/Toronto';
@@ -286,6 +286,20 @@ export const start = () => {
         s.lastDoorAt = Date.now();
         save();
     }
+    // Porte d'accès (escalier de secours) ouverte, maison vide, alarme pas armée : message
+    const accessAlertAt = new Map();
+    bus.on('sensor', ({ sensor, prop, value }) => {
+        if (prop !== 'isOpen' || value !== true || sensor.type !== 'door') return;
+        const entry = sensorRegistry.find(sensor.did);
+        const now = Date.now();
+        const phase = phaseOf({ anyoneHome: presence.anyoneHome(), lastDoorAt: s.lastDoorAt, returnedAt: s.returnedAt, guardMode: guard.getView().mode, now });
+        if (!accessDoorAlert({ access: entry?.access, entrance: sensorRegistry.isEntrance(sensor.name), phase, guardMode: guard.getView().mode })) return;
+        if (now - (accessAlertAt.get(sensor.did) || 0) < 10 * 60_000) return;
+        accessAlertAt.set(sensor.did, now);
+        const text = `🚪 ${sensor.name} vient de s’ouvrir alors que personne n’est à la maison.`;
+        journal.log({ kind: 'automation', title: text, data: { did: sensor.did, level: 'alert' } });
+        notifier.notify({ text, builtin: 'away.accessDoor' }).catch(() => {});
+    });
     bus.on('sensor', ({ sensor, prop, value }) => {
         if (prop !== 'isOpen' || value !== true || sensor.type !== 'door' || !sensorRegistry.isEntrance(sensor.name)) return;
         const wasEmpty = s.phase !== 'home';

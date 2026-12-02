@@ -98,6 +98,8 @@ export interface Sensor {
     type: string;
     room: string | null;
     outside: boolean;
+    /** Porte par où on peut entrer : message si elle s'ouvre quand la maison est vide */
+    access?: boolean;
     /** Thermomètre : pièce, balcon (outdoor) ou hotte de la cuisinière (stove) ; null sinon */
     role?: 'indoor' | 'outdoor' | 'stove' | null;
     /** En pause : échéance (ms), 'forever' sans fin, null sinon */

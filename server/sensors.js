@@ -47,6 +47,7 @@ export const getSensors = async () => {
             icon: entry.icon || '📡',
             room: entry.room || null,
             outside: Boolean(entry.outside),
+            access: Boolean(entry.access),
             pausedUntil: sensorPause.isPaused(entry.ieee) ? sensorPause.get(entry.ieee).until ?? 'forever' : null,
             isOnline: device ? device.available !== false && !isStaleThermo(entry.type, device.lastSeen) : false,
             mac: entry.ieee,

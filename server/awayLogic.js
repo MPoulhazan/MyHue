@@ -29,6 +29,13 @@ export const phaseOf = ({ anyoneHome, lastDoorAt, returnedAt, guardMode, now }) 
     return 'out';
 };
 
+/**
+ * Porte d'accès (escalier de secours…) ouverte : prévenir seulement si personne n'est là.
+ * La porte d'entrée, c'est le retour ; mode garde armé : guard.js prévient déjà.
+ */
+export const accessDoorAlert = ({ access, entrance, phase, guardMode }) =>
+    Boolean(access) && !entrance && phase !== 'home' && !guardMode;
+
 /** Radio du moment : elle change toutes les 90 min, et chaque départ commence ailleurs. */
 export const radioAt = (leftAt, now, seed = 0) =>
     CALM_RADIOS[(seed + Math.floor(Math.max(0, now - (leftAt ?? now)) / (RADIO_SWITCH_MIN * 60_000))) % CALM_RADIOS.length];
