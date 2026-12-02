@@ -171,6 +171,9 @@ a.weather-pill:hover { background: var(--h-surface-2); }
 .house-climate-name { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .house-climate-name .muted { font-size: 13px; }
 .house-climate-val { text-align: right; white-space: nowrap; }
+.house-climate-val.stale { color: var(--h-muted); }
+.house-stale-note { display: block; font-size: 12px; font-family: inherit; }
+.house-chip.stale b { color: var(--h-muted); text-decoration: line-through; }
 .house-spark { display: block; width: 120px; height: 28px; color: var(--h-accent); }
 .house-health li { display: grid; grid-template-columns: minmax(0, 1fr) 96px minmax(0, auto); align-items: center; gap: 12px; }
 .house-health li > span:last-child { text-align: right; font-size: 14px; }

@@ -58,6 +58,11 @@ const ago = (t: number, now: number) => (now - t < 60_000 ? 'à l’instant' : n
 /** depuis 25 min / depuis le 19 nov. */
 const sinceText = (t: number, now: number) => (now - t < 24 * 3600_000 ? `depuis ${dur(now - t)}` : `depuis le ${dayShort(t)}`);
 
+/** « hors ligne · dernière mesure il y a 5 h / le 27 nov. » */
+const offlineText = (s: Sensor, now: number) => {
+    const t = ts(s.lastUpdated);
+    return t ? `hors ligne · dernière mesure ${ago(t, now)}` : 'hors ligne';
+};
 const SILENT_MS = 6 * 3600_000; // même seuil que la règle « Capteur muet »
 const ROLE_LABEL: Record<string, string> = { indoor: 'pièce', outdoor: 'balcon', stove: 'hotte' };
 
@@ -141,7 +146,7 @@ export function HouseCard({ sensors, onAdd }: { sensors: Sensor[]; onAdd: () => 
     const arrow = balcony?.trend === 'up' ? ' ↑' : balcony?.trend === 'down' ? ' ↓' : '';
     const chips = (
         <div className="house-chips">
-            {room && <span className="house-chip"><span className="muted">Dedans</span> <b className="mono">{dec(room.props.temperature)}°</b>{room.props.humidity != null && <span className="muted mono"> · {dec(room.props.humidity, 0)} %</span>}</span>}
+            {room && <span className={`house-chip ${room.isOnline ? '' : 'stale'}`} title={room.isOnline ? undefined : offlineText(room, now)}><span className="muted">Dedans</span> <b className="mono">{dec(room.props.temperature)}°</b>{room.props.humidity != null && <span className="muted mono"> · {dec(room.props.humidity, 0)} %</span>}</span>}
             {outdoorSensor && outTemp != null && <span className="house-chip"><span className="muted">Balcon</span> <b className="mono">{dec(outTemp)}°</b><span className="muted" aria-label={balcony?.trend === 'up' ? 'en hausse' : balcony?.trend === 'down' ? 'en baisse' : undefined}>{arrow}</span></span>}
             {stove?.on && stove.since && <span className="house-chip hot"><Icon name="flame" size={15} strokeWidth={2.2} /> <span>Hotte</span> <b className="mono">{dur(now - stove.since)}</b></span>}
         </div>
@@ -156,7 +161,7 @@ export function HouseCard({ sensors, onAdd }: { sensors: Sensor[]; onAdd: () => 
 
     // Dans la carte : seulement ce qui cloche
     const issues = [
-        ...offline.map((s) => ({ key: `off-${s.did}`, name: s.name, text: 'hors ligne' })),
+        ...offline.map((s) => ({ key: `off-${s.did}`, name: s.name, text: offlineText(s, now) })),
         ...(lowest != null && lowest < 20 ? [{ key: 'batt', name: 'Piles', text: `${lowest} % au plus bas` }] : []),
     ].slice(0, 3);
 
@@ -232,8 +237,9 @@ export function HouseCard({ sensors, onAdd }: { sensors: Sensor[]; onAdd: () => 
                                         </span>
                                     </span>
                                     <Spark did={s.did} />
-                                    <span className="house-climate-val mono">
+                                    <span className={`house-climate-val mono ${s.isOnline ? '' : 'stale'}`} title={s.isOnline ? undefined : offlineText(s, now)}>
                                         {dec(s.props.temperature)}°{s.props.humidity != null && <span className="muted"> · {dec(s.props.humidity, 0)} %</span>}
+                                        {!s.isOnline && <span className="warn house-stale-note">{offlineText(s, now)}</span>}
                                     </span>
                                 </li>
                             ))}
@@ -255,7 +261,7 @@ export function HouseCard({ sensors, onAdd }: { sensors: Sensor[]; onAdd: () => 
                                         {b != null ? <><i style={{ width: `${Math.max(4, b)}%` }} /><b className="mono">{b} %</b></> : <b className="muted">–</b>}
                                     </span>
                                     <span className={!s.isOnline || silent ? 'warn' : 'muted'}>
-                                        {!s.isOnline ? 'hors ligne' : s.pausedUntil ? 'en pause' : t ? `vu ${ago(t, now)}` : 'jamais vu'}
+                                        {!s.isOnline ? offlineText(s, now) : s.pausedUntil ? 'en pause' : t ? `vu ${ago(t, now)}` : 'jamais vu'}
                                     </span>
                                 </li>
                             );

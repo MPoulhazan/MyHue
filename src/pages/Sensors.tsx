@@ -52,6 +52,14 @@ const updated = (iso: string | null) => {
     return `mis à jour ${today ? `à ${hhmm(d)}` : `le ${d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}`}`;
 };
 
+/** « à 14 h 05 » aujourd'hui, sinon « le 27 nov. à 2 h 12 » */
+const lastDay = (iso: string) => {
+    const d = new Date(iso);
+    return d.toDateString() === new Date().toDateString()
+        ? `à ${hhmm(d)}`
+        : `le ${d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })} à ${hhmm(d)}`;
+};
+
 /** Capteurs Zigbee : nom, pièce, état. Un toucher pour renommer ou déplacer. */
 export function Sensors() {
     const home = useHomeData();
@@ -112,7 +120,7 @@ export function Sensors() {
                                         <strong>{s.name}</strong>
                                         <span className="muted">
                                             {s.pausedUntil && <><span className="pause-badge"><Icon name="pause" size={13} strokeWidth={2.4} />{pauseLabel(s.pausedUntil)}</span> · </>}
-                                            {s.isOnline ? updated(s.lastUpdated) : <span className="warn">hors ligne</span>}
+                                            {s.isOnline ? updated(s.lastUpdated) : <span className="warn">hors ligne{s.lastUpdated ? ` · dernière mesure ${lastDay(s.lastUpdated)}` : ''}</span>}
                                             {s.props.battery != null && <> · <span className={low ? 'warn' : ''}>pile {s.props.battery} %</span></>}
                                         </span>
                                     </span>
@@ -205,7 +213,7 @@ function SensorSheet({ sensor, rooms, onClose }: { sensor: Sensor; rooms: string
                 {!NOT_PAUSABLE.has(sensor.type) && <PauseBox sensor={sensor} onDone={onClose} />}
 
                 <div className="card-foot">
-                    <div><span>État</span><span className={sensor.isOnline ? '' : 'warn'}>{sensor.isOnline ? updated(sensor.lastUpdated) : 'hors ligne'}</span></div>
+                    <div><span>État</span><span className={sensor.isOnline ? '' : 'warn'}>{sensor.isOnline ? updated(sensor.lastUpdated) : `hors ligne${sensor.lastUpdated ? ` · dernière mesure ${lastDay(sensor.lastUpdated)}` : ''}`}</span></div>
                     {sensor.props.battery != null && <div><span>Pile</span><span>{sensor.props.battery} %</span></div>}
                     <div><span>Adresse Zigbee</span><span className="mono">{sensor.did}</span></div>
                 </div>

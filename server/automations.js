@@ -18,6 +18,7 @@ import * as alarm from './alarm.js';
 import { bus } from './events.js';
 import { timeTriggerDue, describeTimeTrigger, cleanTimeTrigger, startVolume } from './scheduleLogic.js';
 import * as presence from './presence.js';
+import { silenceText } from './sensorSilence.js';
 
 const presenceState = () => presence.anyoneHome();
 
@@ -696,7 +697,9 @@ const runActions = async (a, actions, vars) => {
         try {
             switch (action.type) {
                 case 'notify': {
-                    let text = render(action.message, vars);
+                    // « depuis {value} h » compte depuis le démarrage : on dit la vraie durée du silence
+                    const message = vars.silence ? action.message.replace('{value} h', '{silence}') : action.message;
+                    let text = render(message, vars);
                     // Fumée : on dit si la cuisinière chauffe (contexte seulement, l'alerte reste entière)
                     if (a.trigger.prop === 'smoke' && vars.value === true) {
                         const { smokeLine } = await import('./stove.js');
@@ -787,6 +790,7 @@ const evaluate = async () => {
                 const rt = runtime.get(key) || { since: null, fired: false, lastFiredAt: 0 };
                 runtime.set(key, rt);
                 const vars = { sensor: sensor.name, did: sensor.did, value };
+                if (a.trigger.prop === 'silentHours') vars.silence = silenceText(sensor.lastUpdated, now) ?? `${value} h`;
 
                 if (!compare(value, a.trigger.operator, a.trigger.value)) {
                     if (rt.fired && a.onRelease.length) await runActions(a, a.onRelease, vars);

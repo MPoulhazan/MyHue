@@ -9,6 +9,7 @@ import * as haService from './haService.js';
 import { roleOf } from './sensorRoles.js';
 import { localOutdoor } from './outdoorLogic.js';
 import * as journal from './journal.js';
+import { isStaleThermo } from './sensorSilence.js';
 
 // Dernier mouvement vu par capteur (ieee -> ms) : messages « occupancy: true », repris de HA au démarrage
 const motionAt = new Map();
@@ -31,7 +32,6 @@ const contactTimes = () => {
     return out;
 };
 const iso = (ts) => (ts ? new Date(ts).toISOString() : null);
-
 export const getSensors = async () => {
     const devices = zigbeeService.getDevices();
     const registry = sensorRegistry.getAll();
@@ -48,7 +48,7 @@ export const getSensors = async () => {
             room: entry.room || null,
             outside: Boolean(entry.outside),
             pausedUntil: sensorPause.isPaused(entry.ieee) ? sensorPause.get(entry.ieee).until ?? 'forever' : null,
-            isOnline: device ? device.available !== false : false,
+            isOnline: device ? device.available !== false && !isStaleThermo(entry.type, device.lastSeen) : false,
             mac: entry.ieee,
             zigbeeName: device?.friendlyName || entry.ieee,
             props: {
