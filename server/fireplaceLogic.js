@@ -37,6 +37,16 @@ export const FIRE = { brightness: 19.76, xy: { x: 0.58, y: 0.38 }, speed: 0.6349
 /** Sans l'effet natif (vieux firmware) : un orange bien chaud, fixe. */
 export const FALLBACK_STATE = { on: true, xy: [FIRE.xy.x, FIRE.xy.y], bri: 50, transitiontime: 10 };
 
+/** Montée du feu (ms) : la lampe éteinte part du noir, sans repasser par sa dernière intensité. */
+export const FIRE_FADE_MS = 1500;
+
+/** Corps v2 : la braise d'abord, allumée en fondu jusqu'au niveau du feu, sans effet encore. */
+export const fireWarmupBody = () => ({
+    on: { on: true },
+    dimming: { brightness: FIRE.brightness },
+    dynamics: { duration: FIRE_FADE_MS },
+});
+
 /** Corps v2 : allumer en feu de cheminée (avec couleur et vitesse si la lampe connaît effects_v2). */
 export const fireOnBody = (v2Light = null) => ({
     on: { on: true },

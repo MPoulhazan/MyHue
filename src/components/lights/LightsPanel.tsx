@@ -99,9 +99,53 @@ const mmss = (ms: number) => {
     return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 };
 
+// ── Feu de bois : la table basse en effet « Feu de cheminée » ───────────────
+
+type Fireplace = { lightId: string; burning: boolean };
+
+/** Quelle lampe fait le feu et s'il brûle (relu toutes les 5 s, le cube ou la voix peuvent l'allumer). */
+function useFireplace() {
+    const [fire, setFire] = useState<Fireplace | null>(null);
+    const busyUntil = useRef(0);
+    useEffect(() => {
+        let alive = true;
+        const load = () => fetch('/api/fireplace').then((r) => (r.ok ? r.json() : null)).then((d) => {
+            if (alive && d?.lightId && Date.now() > busyUntil.current) setFire({ lightId: String(d.lightId), burning: Boolean(d.burning) });
+        }).catch(() => {});
+        load();
+        const t = setInterval(load, 5000);
+        return () => {
+            alive = false;
+            clearInterval(t);
+        };
+    }, []);
+    const toggle = () => {
+        if (!fire) return;
+        const on = !fire.burning;
+        busyUntil.current = Date.now() + 6000; // la montée en fondu prend ~2 s : on ne relit pas l'ancien état
+        setFire({ ...fire, burning: on });
+        fetch('/api/fireplace', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on }) })
+            .then((r) => (r.ok ? r.json() : Promise.reject(new Error())))
+            .then((d) => setFire({ lightId: String(d.lightId), burning: Boolean(d.burning) }))
+            .catch(() => setFire({ ...fire }))
+            .finally(() => (busyUntil.current = 0));
+    };
+    return { fire, toggle };
+}
+
+function FireButton({ burning, onToggle }: { burning: boolean; onToggle: () => void }) {
+    return (
+        <button type="button" className={`ambiance-fire ${burning ? 'burning' : ''}`} aria-pressed={burning} onClick={onToggle}
+            title={burning ? 'Éteindre le feu de la table basse' : 'Allumer le feu sous la table basse'}>
+            <span className="flame" aria-hidden="true"><i /><i /><i /></span>
+            {burning ? 'Feu allumé' : 'Feu de bois'}
+        </button>
+    );
+}
+
 // ── Lampe : toucher = marche/arrêt, glisser = intensité ─────────────────────
 
-function LampTile({ light, onLevel, timer }: { light: DashLight; onLevel: (v: number) => void; timer?: EntranceTimer | null }) {
+function LampTile({ light, onLevel, timer, burning = false }: { light: DashLight; onLevel: (v: number) => void; timer?: EntranceTimer | null; burning?: boolean }) {
     const lastLevel = useLastLevel(light.level);
     const on = light.reachable && light.level > 0;
     const now = useSecondTick(Boolean(on && timer));
@@ -143,7 +187,7 @@ function LampTile({ light, onLevel, timer }: { light: DashLight; onLevel: (v: nu
             <span className="lamp-label">
                 <span className="lamp-tile-name">{light.name}</span>
                 <span className="muted">
-                    {!light.dimmable ? 'Prise' : on ? 'Allumée' : 'Éteinte'}
+                    {!light.dimmable ? 'Prise' : on ? (burning ? 'Feu de bois' : 'Allumée') : 'Éteinte'}
                     {showTimer && <> · <span className="lamp-timer-left" title="S'éteint toute seule (détecteur)">{mmss(left)}</span></>}
                 </span>
             </span>
@@ -160,6 +204,7 @@ export function LightsPanel({ home, room, onRoom }: {
 }) {
     const roomLights = useRoomLights(home);
     const [colors, setColors] = useState(false);
+    const { fire, toggle: toggleFire } = useFireplace();
 
     const current = roomLights.find(([r]) => r === room) ?? roomLights[0];
     const [roomName, lights] = current ?? ['', []];
@@ -167,6 +212,7 @@ export function LightsPanel({ home, room, onRoom }: {
     const roomIds = lights.filter((l) => l.reachable).map((l) => l.id);
     const roomLevel = avgLevel(lights);
     const scenes = home.roomScenes[roomName] ?? [];
+    const fireHere = fire && lights.some((l) => l.id === fire.lightId && l.reachable) ? fire : null;
 
     return (
         <div className="lights-layout">
@@ -188,7 +234,7 @@ export function LightsPanel({ home, room, onRoom }: {
                         <span className="light-text mono">{roomLevel ? `${roomLevel} %` : 'éteinte'}</span>
                     </div>
                     <Slider value={roomLevel} label={`Intensité ${roomName}`} onChange={(v) => home.setLevel(roomIds, v)} className="big" />
-                    <div className="lights-ambiances">
+                    <div className={`lights-ambiances ${fireHere ? 'with-fire' : ''}`}>
                         {AMBIANCES.map((a) => (
                             <button key={a.label} type="button" style={{ background: a.bg, color: a.fg }}
                                 onClick={() => home.applyAmbiance(roomIds, a)}>{a.label}</button>
@@ -198,6 +244,7 @@ export function LightsPanel({ home, room, onRoom }: {
                             <span className="dots" aria-hidden="true"><i style={{ background: '#FF7A59' }} /><i style={{ background: '#A26BFF' }} /><i style={{ background: '#4F7DFF' }} /></span>
                             Couleur
                         </button>
+                        {fireHere && <FireButton burning={fireHere.burning} onToggle={toggleFire} />}
                     </div>
                     {colors && (
                         <div className="swatches">
@@ -217,7 +264,8 @@ export function LightsPanel({ home, room, onRoom }: {
                     <div className="lamp-grid">
                         {lights.map((l) => (
                             <LampTile key={l.id} light={l} onLevel={(v) => home.setLevel([l.id], v)}
-                                timer={entranceTimer?.lightId === l.id ? entranceTimer : null} />
+                                timer={entranceTimer?.lightId === l.id ? entranceTimer : null}
+                                burning={fireHere?.lightId === l.id && fireHere.burning} />
                         ))}
                     </div>
                 </section>

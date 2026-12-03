@@ -32,6 +32,7 @@ import * as cooper from '../cooper.js';
 import * as advent from '../advent.js';
 import * as veillee from '../veillee.js';
 import * as cinema from '../cinema.js';
+import * as fireplace from '../fireplace.js';
 import * as noel from '../noel.js';
 import { christmasSeason } from '../seasonLogic.js';
 import { snowIntensity } from '../christmasMusic.js';
@@ -299,6 +300,20 @@ router.post('/api/veillee/stop', async (_req, res) => {
         const status = await veillee.stop('écran');
         homeFeed.invalidate();
         res.json(status);
+    } catch (err) {
+        res.status(400).json({ error: err.message });
+    }
+});
+
+// Feu de bois de la table basse : bouton de l'écran Lumières
+router.get('/api/fireplace', async (_req, res) => {
+    try { res.json(await fireplace.status()); } catch (err) { res.status(503).json({ error: err.message }); }
+});
+router.post('/api/fireplace', async (req, res) => {
+    try {
+        if (req.body?.on === false) await fireplace.turnOff('écran');
+        else await fireplace.turnOn('écran');
+        res.json(await fireplace.status());
     } catch (err) {
         res.status(400).json({ error: err.message });
     }

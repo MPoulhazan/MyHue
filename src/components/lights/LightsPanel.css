@@ -31,7 +31,34 @@
 .lights-ambiances { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
 .lights-ambiances button { min-height: 52px; padding: 0 4px; border-radius: 14px; border: none; font-size: 14px; font-weight: 600; }
 .lights-ambiances button:active { transform: scale(0.97); }
+.lights-ambiances.with-fire { grid-template-columns: repeat(7, minmax(0, 1fr)); }
 .lights-lamps .swatches { margin-top: -6px; }
+
+/* Feu de bois : braise au repos, flammes qui dansent quand il brûle */
+.lights-ambiances .ambiance-fire {
+    display: flex; align-items: center; justify-content: center; gap: 6px;
+    background: #3B1A0C; color: #FFD2A6; transition: background 0.3s, box-shadow 0.3s;
+}
+.lights-ambiances .ambiance-fire.burning {
+    background: linear-gradient(180deg, #E0571B 0%, #8E2A0B 100%); color: #FFF3E6;
+    box-shadow: 0 0 22px #FF6A1F66, inset 0 0 0 2px #FFB36B;
+}
+.ambiance-fire .flame { position: relative; width: 14px; height: 18px; flex: none; }
+.ambiance-fire .flame i {
+    position: absolute; bottom: 0; left: 50%; width: 10px; height: 16px; margin-left: -5px;
+    border-radius: 50% 50% 45% 45% / 65% 65% 35% 35%; background: #FF8A3D; opacity: 0.85; transform-origin: 50% 100%;
+}
+.ambiance-fire .flame i:nth-child(2) { width: 7px; height: 11px; margin-left: -3.5px; background: #FFC15E; }
+.ambiance-fire .flame i:nth-child(3) { width: 4px; height: 6px; margin-left: -2px; background: #FFF1C9; }
+.ambiance-fire.burning .flame i { animation: fire-dance 0.9s ease-in-out infinite alternate; }
+.ambiance-fire.burning .flame i:nth-child(2) { animation-duration: 0.7s; animation-delay: -0.3s; }
+.ambiance-fire.burning .flame i:nth-child(3) { animation-duration: 0.55s; animation-delay: -0.15s; }
+@keyframes fire-dance {
+    0% { transform: scale(1, 1) rotate(-3deg); }
+    50% { transform: scale(0.92, 1.12) rotate(2deg); }
+    100% { transform: scale(1.05, 0.94) rotate(-1deg); }
+}
+@media (prefers-reduced-motion: reduce) { .ambiance-fire.burning .flame i { animation: none; } }
 
 /* Scènes Hue de la pièce : une ligne qui défile */
 .lights-scenes { display: flex; gap: 8px; overflow-x: auto; margin: -4px -24px 0; padding: 2px 24px 4px; scrollbar-width: none; }
@@ -78,7 +105,7 @@
 /* Tablette en portrait : la maison passe au-dessus */
 @media (max-width: 1180px) {
     .lights-layout { grid-template-columns: 280px minmax(0, 1fr); }
-    .lights-ambiances { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .lights-ambiances, .lights-ambiances.with-fire { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 
 /* Téléphone : une colonne, les pièces défilent à l'horizontale */

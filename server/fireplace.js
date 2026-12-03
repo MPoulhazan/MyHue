@@ -18,7 +18,7 @@ import * as journal from './journal.js';
 import * as sensorRegistry from './sensorRegistry.js';
 import * as away from './away.js';
 import {
-    pickFireplaceLight, fireOnBody, fireOffBody, supportsFire, FALLBACK_STATE, FIRE_BRIGHTNESS,
+    pickFireplaceLight, fireOnBody, fireWarmupBody, FIRE_FADE_MS, fireOffBody, supportsFire, FALLBACK_STATE, FIRE_BRIGHTNESS,
     effectLabel, shouldLightOnReturn,
 } from './fireplaceLogic.js';
 
@@ -52,7 +52,17 @@ export async function turnOn(source = 'voix', effect = 'fire', light = null) {
     light ||= await findLight();
     circadian.markManual([light.id]);
     if (light.v2 && supports(light.v2, effect)) {
-        await hueV2Put('light', light.v2.id, effect === 'fire' ? fireOnBody(light.v2) : { on: { on: true }, dimming: { brightness: FIRE_BRIGHTNESS }, effects: { effect } });
+        if (effect === 'fire') {
+            // Éteinte, la lampe repartirait à sa dernière intensité (souvent 70-100 %) avant de descendre :
+            // on monte d'abord en fondu jusqu'au niveau du feu, puis l'effet prend le relais.
+            if (!light.v2.on?.on) {
+                await hueV2Put('light', light.v2.id, fireWarmupBody());
+                await new Promise((r) => setTimeout(r, FIRE_FADE_MS + 100));
+            }
+            await hueV2Put('light', light.v2.id, fireOnBody(light.v2));
+        } else {
+            await hueV2Put('light', light.v2.id, { on: { on: true }, dimming: { brightness: FIRE_BRIGHTNESS }, effects: { effect } });
+        }
         journal.log({ kind: 'fireplace', title: `Table basse : ${effectLabel(effect)}`, data: { source, light: light.name } });
         return { name: light.name, effect, native: true };
     }
@@ -77,6 +87,12 @@ export async function turnOff(source = 'voix', light = null) {
     circadian.unmarkManual([light.id]);
     journal.log({ kind: 'fireplace', title: 'Cheminée éteinte', data: { source, light: light.name } });
     return { name: light.name };
+}
+
+/** Écran Lumières : quelle lampe fait le feu, et brûle-t-il ? */
+export async function status() {
+    const light = await findLight();
+    return { lightId: light.id, name: light.name, burning: burning(light), native: Boolean(light.v2 && supportsFire(light.v2)) };
 }
 
 /** Cube : double tape = feu allumé ou éteint. */
