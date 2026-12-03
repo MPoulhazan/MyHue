@@ -49,3 +49,5 @@ server/data/flexd.json
 server/data/iss-tle.json
 server/data/house.json
 server/data/house-layout.mjs
+server/data/house-layout.json
+server/data/house-lamps.json
