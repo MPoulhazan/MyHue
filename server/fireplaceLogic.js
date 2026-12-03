@@ -47,6 +47,11 @@ export const fireWarmupBody = () => ({
     dynamics: { duration: FIRE_FADE_MS },
 });
 
+/** Le feu prend : une fois l'effet lancé, il monte jusqu'à pleine intensité (souhait du 2026-12-02). */
+export const FIRE_FULL = 100;
+export const FIRE_RISE_MS = 5000;
+export const fireRiseBody = () => ({ dimming: { brightness: FIRE_FULL }, dynamics: { duration: FIRE_RISE_MS } });
+
 /** Corps v2 : allumer en feu de cheminée (avec couleur et vitesse si la lampe connaît effects_v2). */
 export const fireOnBody = (v2Light = null) => ({
     on: { on: true },
