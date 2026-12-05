@@ -37,25 +37,27 @@ export const FIRE = { brightness: 19.76, xy: { x: 0.58, y: 0.38 }, speed: 0.6349
 /** Sans l'effet natif (vieux firmware) : un orange bien chaud, fixe. */
 export const FALLBACK_STATE = { on: true, xy: [FIRE.xy.x, FIRE.xy.y], bri: 50, transitiontime: 10 };
 
-/** Montée du feu (ms) : la lampe éteinte part du noir, sans repasser par sa dernière intensité. */
-export const FIRE_FADE_MS = 1500;
+/** Pleine flamme (souhait du 2026-12-02) : le feu brûle à 100 %. */
+export const FIRE_FULL = 100;
 
-/** Corps v2 : la braise d'abord, allumée en fondu jusqu'au niveau du feu, sans effet encore. */
+/** Montée du feu (ms) : la lampe éteinte part du noir, sans repasser par sa dernière intensité. */
+export const FIRE_FADE_MS = 3000;
+
+/**
+ * Corps v2 : la lampe monte en fondu jusqu'à pleine flamme, AVANT l'effet.
+ * Ne jamais envoyer de transition (dynamics) une fois l'effet lancé : la bande coupe l'effet
+ * et reste en orange fixe (bug de 1.104.1, 2026-12-04).
+ */
 export const fireWarmupBody = () => ({
     on: { on: true },
-    dimming: { brightness: FIRE.brightness },
+    dimming: { brightness: FIRE_FULL },
     dynamics: { duration: FIRE_FADE_MS },
 });
-
-/** Le feu prend : une fois l'effet lancé, il monte jusqu'à pleine intensité (souhait du 2026-12-02). */
-export const FIRE_FULL = 100;
-export const FIRE_RISE_MS = 5000;
-export const fireRiseBody = () => ({ dimming: { brightness: FIRE_FULL }, dynamics: { duration: FIRE_RISE_MS } });
 
 /** Corps v2 : allumer en feu de cheminée (avec couleur et vitesse si la lampe connaît effects_v2). */
 export const fireOnBody = (v2Light = null) => ({
     on: { on: true },
-    dimming: { brightness: FIRE.brightness },
+    dimming: { brightness: FIRE_FULL },
     ...(v2Light?.effects_v2
         ? { effects_v2: { action: { effect: 'fire', parameters: { color: { xy: FIRE.xy }, speed: FIRE.speed } } } }
         : { effects: { effect: 'fire' } }),

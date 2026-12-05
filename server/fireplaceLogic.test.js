@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { pickFireplaceLight, fireplaceCommand, fireOnBody, fireWarmupBody, fireRiseBody, fireOffBody, supportsFire } from './fireplaceLogic.js';
+import { pickFireplaceLight, fireplaceCommand, fireOnBody, fireWarmupBody, fireOffBody, supportsFire } from './fireplaceLogic.js';
 import { veilleeCommand } from './veilleeLogic.js';
 
 test('fireplaceCommand: allumer', () => {
@@ -32,12 +32,13 @@ test('pickFireplaceLight: nom imposé, puis table basse, puis ancien nom', () =>
 });
 
 test('corps v2 et support de l’effet', () => {
-    assert.deepEqual(fireOnBody(), { on: { on: true }, dimming: { brightness: 19.76 }, effects: { effect: 'fire' } });
+    assert.deepEqual(fireOnBody(), { on: { on: true }, dimming: { brightness: 100 }, effects: { effect: 'fire' } });
     assert.deepEqual(fireOnBody({ effects_v2: {} }).effects_v2, {
         action: { effect: 'fire', parameters: { color: { xy: { x: 0.58, y: 0.38 } }, speed: 0.6349 } },
     });
-    assert.deepEqual(fireWarmupBody(), { on: { on: true }, dimming: { brightness: 19.76 }, dynamics: { duration: 1500 } });
-    assert.deepEqual(fireRiseBody(), { dimming: { brightness: 100 }, dynamics: { duration: 5000 } });
+    assert.deepEqual(fireWarmupBody(), { on: { on: true }, dimming: { brightness: 100 }, dynamics: { duration: 3000 } });
+    // Pas de transition dans le corps de l'effet : elle coupe le feu sur la bande
+    assert.equal('dynamics' in fireOnBody({ effects_v2: {} }), false);
     assert.deepEqual(fireOffBody().effects, { effect: 'no_effect' });
     assert.equal(supportsFire({ effects: { effect_values: ['no_effect', 'candle', 'fire'] } }), true);
     assert.equal(supportsFire({ effects: { effect_values: ['no_effect'] } }), false);

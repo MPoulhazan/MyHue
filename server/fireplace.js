@@ -18,7 +18,7 @@ import * as journal from './journal.js';
 import * as sensorRegistry from './sensorRegistry.js';
 import * as away from './away.js';
 import {
-    pickFireplaceLight, fireOnBody, fireWarmupBody, FIRE_FADE_MS, fireRiseBody, fireOffBody, supportsFire, FALLBACK_STATE, FIRE_BRIGHTNESS,
+    pickFireplaceLight, fireOnBody, fireWarmupBody, FIRE_FADE_MS, fireOffBody, supportsFire, FALLBACK_STATE, FIRE_BRIGHTNESS,
     effectLabel, shouldLightOnReturn,
 } from './fireplaceLogic.js';
 
@@ -60,8 +60,6 @@ export async function turnOn(source = 'voix', effect = 'fire', light = null) {
                 await new Promise((r) => setTimeout(r, FIRE_FADE_MS + 100));
             }
             await hueV2Put('light', light.v2.id, fireOnBody(light.v2));
-            // Puis le feu prend : de la braise à pleine flamme en quelques secondes
-            await hueV2Put('light', light.v2.id, fireRiseBody());
         } else {
             await hueV2Put('light', light.v2.id, { on: { on: true }, dimming: { brightness: FIRE_BRIGHTNESS }, effects: { effect } });
         }
