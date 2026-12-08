@@ -33,6 +33,8 @@ export interface CommunautoView {
     search: { active: boolean; radiusM: number; startedAt: number; until: number; by: string; autoBook: boolean; nearMe?: boolean; quiet?: boolean; found: Car[] } | null;
     /** La tablette est appairée : MyHue peut bloquer la Flex lui-même */
     canAutoBook: boolean;
+    /** false : la tablette ne répond plus en ADB (le blocage échouerait) */
+    tabletOnline?: boolean | null;
     /** La tablette est en train de bloquer une auto */
     booking: boolean;
     booked: { car: Car; at: number; until: number } | null;
@@ -149,6 +151,9 @@ export function CommunautoLauncher() {
                     <input type="checkbox" checked={autoBook} onChange={(e) => setAutoBook(e.target.checked)} />
                     <span>Bloquer automatiquement la première<small>la tablette ouvre l’appli et la bloque pour toi</small></span>
                 </label>
+            )}
+            {view.canAutoBook && view.tabletOnline === false && (
+                <p className="ca-week warn">Tablette injoignable : le blocage ne marchera pas. Sur la tablette, réactive le débogage sans fil.</p>
             )}
             <WeekNote view={view} />
             {error && <p className="ca-week warn" role="alert">{error}</p>}

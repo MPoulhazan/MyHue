@@ -57,7 +57,9 @@ try {
 app.setTarget(config.tablet);
 
 const save = () => {
-    if (config.tablet) config.tablet.port = app.currentTarget()?.port ?? config.tablet.port; // le port change après une réactivation
+    // Le port change après une réactivation, l'IP si le routeur en donne une autre
+    const t = app.currentTarget();
+    if (config.tablet && t) Object.assign(config.tablet, { host: t.host, port: t.port, serial: t.serial ?? config.tablet.serial ?? null });
     try {
         writeFileSync(FILE, JSON.stringify(config, null, 2), 'utf8');
     } catch (err) {
@@ -319,6 +321,40 @@ export const start = () => {
     }
     schedule();
     if (config.search) console.log(`🚗 Communauto : recherche reprise (${config.search.radiusM} m)`);
+    setTimeout(() => watchTablet().catch(() => {}), 20_000);
+    setInterval(() => watchTablet().catch((err) => console.warn('[Communauto] tablette :', err.message)), TABLET_WATCH_MS);
+};
+
+// --- Tablette : entretien de la connexion ADB, alerte si elle décroche ---
+
+const TABLET_WATCH_MS = 3 * 60_000;
+const TABLET_ALERT_AFTER_MS = 10 * 60_000;
+const tablet = { online: null, offlineSince: null, alerted: false };
+
+const watchTablet = async () => {
+    if (!config.tablet?.host || booking) return;
+    const before = JSON.stringify(app.currentTarget());
+    const online = await app.keepAlive();
+    if (JSON.stringify(app.currentTarget()) !== before) save();
+    const now = Date.now();
+    tablet.online = online;
+    if (online) {
+        if (tablet.alerted) {
+            await notifier.notify({ text: '✅ La tablette murale répond de nouveau : le blocage Communauto refonctionne.', silent: true, builtin: 'communauto.tablet' }).catch(() => {});
+            journal.log({ kind: 'system', title: 'Tablette murale de nouveau joignable (ADB)' });
+        }
+        Object.assign(tablet, { offlineSince: null, alerted: false });
+        return;
+    }
+    tablet.offlineSince ??= now;
+    if (!tablet.alerted && now - tablet.offlineSince >= TABLET_ALERT_AFTER_MS) {
+        tablet.alerted = true;
+        journal.log({ kind: 'system', title: 'Tablette murale injoignable (ADB) : blocage Communauto et appel de Cooper coupés' });
+        await notifier.notify({
+            text: '📵 La tablette murale ne répond plus en ADB : le blocage Communauto (et l’appel vidéo de Cooper) ne marchent plus, la recherche oui.\nSur la tablette : Paramètres → Options de développement → Débogage sans fil → activer. MyHue se reconnecte tout seul.',
+            builtin: 'communauto.tablet',
+        }).catch((err) => console.warn('[Communauto] Telegram :', err.message));
+    }
 };
 
 // --- Vue ---
@@ -368,6 +404,8 @@ export const getView = async ({ fresh = false } = {}) => {
         },
         // Réservation automatique : possible si la tablette est appairée
         canAutoBook: Boolean(config.tablet?.host),
+        // false : la tablette ne répond plus (dernier contrôle), le blocage échouerait
+        tabletOnline: config.tablet?.host ? tablet.online : null,
         booking,
         booked: config.lastBooking && config.lastBooking.until > Date.now() ? { ...config.lastBooking, car: strip(config.lastBooking.car) } : null,
         weekCount: weekCount(config.bookings),

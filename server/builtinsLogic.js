@@ -38,6 +38,7 @@ export const REGISTRY = [
     { id: 'commute.advice', area: 'Déplacements', name: 'Conseil de trajet', desc: 'Le matin, BIXI, vélo électrique, bus ou marche selon la météo.', channels: { telegram: 'Telegram' } },
     { id: 'communauto.found', area: 'Déplacements', name: 'Communauto trouvée', desc: 'Pendant une recherche, une auto se libère tout près.', channels: { voice: 'Enceinte de la cuisine', lamp: 'Lampe du salon', telegram: 'Telegram' } },
     { id: 'communauto.blocked', area: 'Déplacements', name: 'Communauto bloquée', desc: 'Une auto a été réservée automatiquement depuis la tablette.', channels: { voice: 'Enceinte de la cuisine', lamp: 'Lampe du salon', telegram: 'Telegram' } },
+    { id: 'communauto.tablet', area: 'Déplacements', name: 'Tablette injoignable', desc: 'La tablette murale ne répond plus en ADB depuis 10 min : plus de blocage Communauto ni d’appel de Cooper.', channels: { telegram: 'Telegram' } },
     { id: 'communauto.searchEnd', area: 'Déplacements', name: 'Recherche Communauto finie', desc: 'Fin de recherche sans auto trouvée.', channels: { telegram: 'Telegram' } },
     { id: 'tonight.reminder', area: 'Sorties', name: 'Rappel de sortie', desc: 'Avant une sortie prévue : rappel de départ et lampe allumée.', channels: { lamp: 'Lampe du bar', telegram: 'Telegram' } },
     // Maison

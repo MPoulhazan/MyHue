@@ -39,36 +39,57 @@ const adb = (args, { timeout = 20_000, binary = false } = {}) => new Promise((re
 
 // --- Connexion ---
 
-let target = null; // { host, port } réglé par communauto.js
+let target = null; // { host, port, serial } réglé par communauto.js
 export const setTarget = (t) => {
-    target = t?.host ? { host: t.host, port: t.port || null } : null;
+    target = t?.host ? { host: t.host, port: t.port || null, serial: t.serial || null } : null;
 };
 
 const serial = () => (target?.port ? `${target.host}:${target.port}` : null);
 
-/** Port du débogage sans fil annoncé en mDNS (il change à chaque réactivation). */
-const discoverPort = async () => {
+// Port fixe (adb tcpip) : survit aux changements de Wi-Fi et à l'arrêt du débogage sans
+// fil, jusqu'au prochain redémarrage de la tablette. Le port TLS, lui, change à chaque fois.
+const FIXED_PORT = 5555;
+
+/**
+ * Débogage sans fil annoncé en mDNS (le port change à chaque réactivation).
+ * Si l'IP de la tablette a changé (DHCP), on la retrouve par son numéro de série,
+ * ou faute de mieux s'il n'y a qu'un seul appareil annoncé sur le réseau.
+ */
+const discover = async () => {
     const out = await adb(['mdns', 'services']).catch(() => '');
-    const re = new RegExp(`_adb-tls-connect\\._tcp\\s+${target.host.replace(/\./g, '\\.')}:(\\d+)`);
-    return Number(re.exec(out)?.[1]) || null;
+    const services = [...out.matchAll(/^(\S+)\s+_adb-tls-connect\._tcp\.?\s+(\d{1,3}(?:\.\d{1,3}){3}):(\d+)/gm)]
+        .map(([, name, host, port]) => ({ name, host, port: Number(port) }));
+    return services.find((s) => s.host === target.host)
+        || (target.serial && services.find((s) => s.name.includes(target.serial)))
+        || (services.length === 1 ? services[0] : null);
 };
 
-/** Connecte la tablette ; retourne le port utilisé (peut avoir changé). */
+let lastAttempt = null; // diagnostic : ce qu'on a essayé la dernière fois
+
+/** Connecte la tablette ; retourne le port utilisé (il peut avoir changé, l'IP aussi). */
 export const connect = async () => {
     if (!target?.host) throw new Error('tablette pas appairée');
-    const tryPort = async (port) => {
+    const tried = [];
+    const tryAt = async (host, port) => {
         if (!port) return false;
-        const out = await adb(['connect', `${target.host}:${port}`], { timeout: 10_000 }).catch(() => '');
+        const out = await adb(['connect', `${host}:${port}`], { timeout: 10_000 }).catch((err) => err.message);
+        tried.push(`${host}:${port} → ${String(out).trim().split('\n').pop()}`);
         if (!/connected to/i.test(out)) return false;
-        const state = await adb(['-s', `${target.host}:${port}`, 'get-state'], { timeout: 5_000 }).catch(() => '');
+        const state = await adb(['-s', `${host}:${port}`, 'get-state'], { timeout: 5_000 }).catch(() => '');
         return state.trim() === 'device';
     };
-    if (await tryPort(target.port)) return target.port;
-    const found = await discoverPort();
-    if (found && found !== target.port && (await tryPort(found))) {
-        target.port = found;
-        return found;
-    }
+    const use = (host, port) => {
+        target.host = host;
+        target.port = port;
+        lastAttempt = { at: Date.now(), ok: true, tried };
+        return port;
+    };
+    if (await tryAt(target.host, target.port)) return use(target.host, target.port);
+    if (target.port !== FIXED_PORT && (await tryAt(target.host, FIXED_PORT))) return use(target.host, FIXED_PORT);
+    const found = await discover();
+    if (found && (found.host !== target.host || found.port !== target.port) && (await tryAt(found.host, found.port))) return use(found.host, found.port);
+    if (found && found.host !== target.host && (await tryAt(found.host, FIXED_PORT))) return use(found.host, FIXED_PORT);
+    lastAttempt = { at: Date.now(), ok: false, tried, mdns: found ? `${found.host}:${found.port}` : 'rien d’annoncé' };
     throw new Error('tablette injoignable (débogage sans fil coupé ?)');
 };
 
@@ -234,8 +255,46 @@ export const cancelBlock = () => exclusive(async () => {
 export const status = async () => {
     if (!target?.host) return { paired: false, online: false, host: null, port: null };
     const online = await connect().then(() => true).catch(() => false);
-    return { paired: true, online, host: target.host, port: target.port };
+    return { paired: true, online, host: target.host, port: target.port, serial: target.serial, lastAttempt };
 };
+
+/**
+ * Entretien (toutes les quelques minutes) : reconnecte si besoin, puis consolide la
+ * connexion pour qu'elle survive à ce qui la coupait :
+ * - débogage sans fil remis à « activé » s'il a sauté (Android le coupe au changement de Wi-Fi) ;
+ * - port fixe 5555 ouvert (adb tcpip), qui tient jusqu'au prochain redémarrage ;
+ * - numéro de série retenu, pour retrouver la tablette si son IP change.
+ * Retourne true si la tablette répond.
+ */
+const fixedPortWorks = async () => {
+    const out = await adb(['connect', `${target.host}:${FIXED_PORT}`], { timeout: 8_000 }).catch(() => '');
+    if (!/connected to/i.test(out)) return false;
+    const state = await adb(['-s', `${target.host}:${FIXED_PORT}`, 'get-state'], { timeout: 5_000 }).catch(() => '');
+    return state.trim() === 'device';
+};
+
+export const keepAlive = () => exclusive(async () => {
+    if (!target?.host) return false;
+    try {
+        await ensureOnline();
+    } catch {
+        return false;
+    }
+    target.serial ??= (await shell('getprop', 'ro.serialno').catch(() => '')).trim() || null;
+    await shell('settings', 'put', 'global', 'adb_wifi_enabled', '1').catch(() => {});
+    if (target.port !== FIXED_PORT) {
+        if (await fixedPortWorks()) {
+            target.port = FIXED_PORT;
+        } else {
+            // adbd relancé en écoute sur 5555 (la connexion TLS en cours tombe, le débogage sans fil reste)
+            await adb(['-s', serial(), 'tcpip', String(FIXED_PORT)], { timeout: 10_000 }).catch(() => {});
+            await sleep(3_000);
+            if (await fixedPortWorks()) target.port = FIXED_PORT;
+            else await connect().catch(() => {}); // repli : le port TLS, retrouvé en mDNS
+        }
+    }
+    return true;
+});
 
 export const currentTarget = () => target && { ...target };
 
