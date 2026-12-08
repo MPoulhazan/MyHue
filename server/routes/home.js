@@ -69,7 +69,8 @@ export const router = express.Router();
 // --- Diagnostic (réseau local seulement) : tablette par ADB, routines de l'appli Hue ---
 const localOnly = (req, res, next) => {
     const ip = String(req.socket.remoteAddress || '').replace(/^::ffff:/, '');
-    if (/^(127.|10.|192.168.|172.(1[6-9]|2d|3[01]).|::1$)/.test(ip)) return next();
+    // + Tailscale (100.64.0.0/10) : diagnostic à distance depuis nos propres appareils
+    if (/^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|::1$)/.test(ip)) return next();
     res.status(403).json({ error: 'réservé au réseau local' });
 };
 router.get('/api/debug/tablet/screen', localOnly, async (_req, res) => {
