@@ -11,6 +11,7 @@
  */
 import { execFile } from 'child_process';
 import { mkdirSync } from 'fs';
+import net from 'net';
 import { dataFile } from './dataDir.js';
 import { parseNodes, screenState, blockButton, tipOk, cancelButton, confirmCancelButton, isGreen, vehicleLink } from './communautoAppLogic.js';
 
@@ -64,6 +65,35 @@ const discover = async () => {
         || (services.length === 1 ? services[0] : null);
 };
 
+/**
+ * Repli quand le mDNS ne remonte rien (fréquent depuis le conteneur) : ports TCP ouverts
+ * sur la tablette dans la plage du débogage sans fil. Sur le réseau local, un port fermé
+ * répond « refusé » tout de suite : quelques secondes pour 20 000 ports.
+ */
+const scanPorts = (host, from = 30_000, to = 50_000, concurrency = 400) => new Promise((resolve) => {
+    const open = [];
+    let next = from;
+    let running = 0;
+    const launch = () => {
+        while (running < concurrency && next <= to) {
+            const port = next++;
+            running++;
+            const sock = net.connect({ host, port });
+            const done = (ok) => {
+                sock.destroy();
+                if (ok) open.push(port);
+                running--;
+                if (next > to && running === 0) resolve(open);
+                else launch();
+            };
+            sock.setTimeout(600, () => done(false));
+            sock.once('connect', () => done(true));
+            sock.once('error', () => done(false));
+        }
+    };
+    launch();
+});
+
 let lastAttempt = null; // diagnostic : ce qu'on a essayé la dernière fois
 
 /** Connecte la tablette ; retourne le port utilisé (il peut avoir changé, l'IP aussi). */
@@ -89,7 +119,11 @@ export const connect = async () => {
     const found = await discover();
     if (found && (found.host !== target.host || found.port !== target.port) && (await tryAt(found.host, found.port))) return use(found.host, found.port);
     if (found && found.host !== target.host && (await tryAt(found.host, FIXED_PORT))) return use(found.host, FIXED_PORT);
-    lastAttempt = { at: Date.now(), ok: false, tried, mdns: found ? `${found.host}:${found.port}` : 'rien d’annoncé' };
+    const open = await scanPorts(target.host);
+    for (const port of open.filter((p) => p !== target.port).slice(0, 5)) {
+        if (await tryAt(target.host, port)) return use(target.host, port);
+    }
+    lastAttempt = { at: Date.now(), ok: false, tried, mdns: found ? `${found.host}:${found.port}` : 'rien d’annoncé', scan: open };
     throw new Error('tablette injoignable (débogage sans fil coupé ?)');
 };
 
