@@ -316,6 +316,8 @@ export const keepAlive = () => exclusive(async () => {
     }
     target.serial ??= (await shell('getprop', 'ro.serialno').catch(() => '')).trim() || null;
     await shell('settings', 'put', 'global', 'adb_wifi_enabled', '1').catch(() => {});
+    // MacroDroid (s'il est installé) rallume le débogage sans fil au démarrage : il lui faut ce droit
+    await shell('pm', 'grant', 'com.arlosoft.macrodroid', 'android.permission.WRITE_SECURE_SETTINGS').catch(() => {});
     if (target.port !== FIXED_PORT) {
         if (await fixedPortWorks()) {
             target.port = FIXED_PORT;
