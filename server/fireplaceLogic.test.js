@@ -45,7 +45,7 @@ test('corps v2 et support de l’effet', () => {
     assert.equal(supportsFire(null), false);
 });
 
-import { effectCommand, shouldLightOnReturn, cinemaPlan, isEvening, cinemaCommand, cinemaRelevance, RETURN_WINDOW } from './fireplaceLogic.js';
+import { effectCommand, shouldLightOnReturn, cinemaPlan, isEvening, cinemaCommand, cinemaRelevance, cinemaSceneMarks, cinemaSceneRecalled, cinemaStillApplied, CINEMA_BRI, RETURN_WINDOW } from './fireplaceLogic.js';
 
 test('effectCommand: table basse, ruban ou effet obligatoire', () => {
     assert.deepEqual(effectCommand('Table basse en bougie'), { effect: 'candle' });
@@ -65,7 +65,8 @@ const base = { minutes: at(17, 30), outdoorTemp: 1, wasEmpty: false, prevDoorAt:
 test('retour de balade : froid, 16 h 30 – 19 h, après une vraie sortie, une fois par jour', () => {
     assert.equal(shouldLightOnReturn(base), true);
     assert.equal(shouldLightOnReturn({ ...base, prevDoorAt: null, wasEmpty: true }), true);
-    assert.equal(shouldLightOnReturn({ ...base, outdoorTemp: 8 }), false);
+    assert.equal(shouldLightOnReturn({ ...base, outdoorTemp: 8 }), true);
+    assert.equal(shouldLightOnReturn({ ...base, outdoorTemp: 10 }), false);
     assert.equal(shouldLightOnReturn({ ...base, outdoorTemp: null }), false);
     assert.equal(shouldLightOnReturn({ ...base, minutes: RETURN_WINDOW.from - 1 }), false);
     assert.equal(shouldLightOnReturn({ ...base, minutes: at(19) }), false);
@@ -105,9 +106,37 @@ test('cinemaCommand : sortir du mode cinéma, projecteur toujours allumé', () =
     assert.equal(cinemaCommand('remets la lumière normale', false), null);
     assert.equal(cinemaCommand('les lumières d’avant', true), 'exit');
     // Pas un ordre de sortie
-    assert.equal(cinemaCommand('mets le mode cinéma'), null);
     assert.equal(cinemaCommand('le mode cinéma est actif ?'), null);
     assert.equal(cinemaCommand('allume la lumière du salon', true), null);
+});
+
+test('cinemaCommand : lancer le mode cinéma à la voix', () => {
+    assert.equal(cinemaCommand('mets le mode cinéma'), 'enter');
+    assert.equal(cinemaCommand('lance le cinéma'), 'enter');
+    assert.equal(cinemaCommand('Mode cinéma'), 'enter');
+    assert.equal(cinemaCommand('on va au cinéma demain'), null);
+});
+
+test('scène Cinéma de Google Home : un nouveau rappel déclenche, pas le premier relevé', () => {
+    const scene = (id, name, status) => ({ id, metadata: { name }, status });
+    const a = cinemaSceneMarks([scene('s1', 'Cinéma', { active: 'inactive', last_recall: '2026-12-15T20:00:00Z' }), scene('s2', 'Lecture', { active: 'static' })]);
+    assert.deepEqual(a, { s1: '2026-12-15T20:00:00Z' });
+    assert.equal(cinemaSceneRecalled(null, a), false);
+    assert.equal(cinemaSceneRecalled(a, a), false);
+    const b = cinemaSceneMarks([scene('s1', 'cinema', { active: 'static', last_recall: '2026-12-15T21:00:00Z' })]);
+    assert.equal(cinemaSceneRecalled(a, b), true);
+    // Pont sans last_recall : inactive → active
+    const c = cinemaSceneMarks([scene('s1', 'Cinéma', { active: 'inactive' })]);
+    const d = cinemaSceneMarks([scene('s1', 'Cinéma', { active: 'static' })]);
+    assert.equal(cinemaSceneRecalled(c, d), true);
+});
+
+test('cinemaStillApplied : la séance tombe quand on a tout rallumé ou éteint', () => {
+    const active = { dimmed: { 1: 200, 8: 150 }, off: ['14'] };
+    const lights = (s) => ({ 1: { state: s[0] }, 8: { state: s[1] }, 14: { state: s[2] } });
+    assert.equal(cinemaStillApplied(active, lights([{ on: true, bri: CINEMA_BRI }, { on: true, bri: CINEMA_BRI }, { on: false }])), true);
+    assert.equal(cinemaStillApplied(active, lights([{ on: true, bri: 254 }, { on: true, bri: 254 }, { on: true }])), false);
+    assert.equal(cinemaStillApplied(active, lights([{ on: false }, { on: false }, { on: true }])), false);
 });
 
 test('cinemaRelevance : une carte seulement pendant la séance', () => {

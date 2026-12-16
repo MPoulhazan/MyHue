@@ -121,9 +121,10 @@ router.post('/api/agent', async (req, res) => {
             }
         }
 
-        // Niveau 0 : « Sors du mode cinéma », « lumière normale » pendant une séance (projecteur allumé)
-        if (cinemaCommand(message, cinema.getStatus().active)) {
-            const speech = await cinema.voiceAnswer().catch((e) => `Je n’ai pas pu remettre la lumière : ${e.message}.`);
+        // Niveau 0 : « mets le mode cinéma », « sors du mode cinéma », « lumière normale » pendant une séance
+        const cinemaCmd = cinemaCommand(message, cinema.getStatus().active);
+        if (cinemaCmd) {
+            const speech = await cinema.voiceAnswer(cinemaCmd).catch((e) => `Je n’ai pas pu régler la lumière : ${e.message}.`);
             return res.json({ message: speech, actions: [], actionResults: [], tier: 'local', intent: 'cinema' });
         }
 

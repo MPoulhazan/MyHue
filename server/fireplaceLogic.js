@@ -118,13 +118,13 @@ export function effectCommand(text) {
 // ── Retour de la balade de Cooper par temps froid ───────────────────────────
 
 export const RETURN_WINDOW = { from: 16 * 60 + 30, to: 19 * 60 }; // minutes depuis minuit
-export const COLD_BELOW = 5; // °C dehors
+export const COLD_BELOW = 10; // °C dehors (5 jusqu'au 2026-12-15)
 export const WALK_MIN_MS = 10 * 60_000; // une sortie plus courte n'est pas une balade (poubelles, colis)
 export const WALK_MAX_MS = 3 * 3600_000;
 
 /**
  * La porte d'entrée s'ouvre : est-ce le retour de balade qui mérite un feu ?
- * - entre 16 h 30 et 19 h, moins de 5 °C dehors, pas déjà fait aujourd'hui ;
+ * - entre 16 h 30 et 19 h, moins de 10 °C dehors, pas déjà fait aujourd'hui ;
  * - la maison était vide (téléphones partis), ou la porte s'était ouverte 10 min à 3 h plus tôt (la sortie).
  */
 export function shouldLightOnReturn({ minutes, outdoorTemp, wasEmpty, prevDoorAt, now, doneToday }) {
@@ -162,18 +162,56 @@ export function cinemaPlan(lights = []) {
 export const isEvening = (minutes, dark = false) => dark === true || minutes >= CINEMA_FROM || minutes < 4 * 60;
 
 /**
- * « Sors du mode cinéma », « arrête le mode cinéma », « fin du cinéma ».
- * Pendant une séance, « remets la lumière normale » veut dire la même chose.
- * @returns 'exit' | null
+ * « Sors du mode cinéma », « arrête le mode cinéma », « fin du cinéma » → 'exit'.
+ * « Mets le mode cinéma », « lance le cinéma », « mode cinéma » → 'enter'.
+ * Pendant une séance, « remets la lumière normale » veut dire sortir.
+ * @returns 'exit' | 'enter' | null
  */
 export function cinemaCommand(text, active = false) {
     const t = norm(text).replace(/[^a-z0-9]+/g, ' ');
     if (/\bcinema\b/.test(t)) {
         if (/\b(est|c est) (actif|active|allume)\b/.test(t)) return null;
-        return /\b(sor\w*|quitt\w*|arret\w*|stop\w*|fin|termin\w*|desactiv\w*|coupe\w*|enleve\w*|annule\w*|plus de)\b/.test(t) ? 'exit' : null;
+        if (/\b(sor\w*|quitt\w*|arret\w*|stop\w*|fin|termin\w*|desactiv\w*|coupe\w*|enleve\w*|annule\w*|plus de)\b/.test(t)) return 'exit';
+        return /\b(mets?|mettre|lance\w*|active\w*|demarre\w*|passe\w*|mode|ambiance)\b/.test(t) ? 'enter' : null;
     }
     if (active && /\b(lumieres?|eclairage) (normale?s?|habituel\w*|d avant)\b/.test(t)) return 'exit';
     return null;
+}
+
+/** Nom de la scène Hue que Google Home lance (« Hey Google, active Cinéma »). */
+const CINEMA_SCENE = /^cinema$/;
+
+/**
+ * Scènes « Cinéma » du pont (API v2) → marque de leur dernier rappel.
+ * last_recall quand le pont le donne ; sinon « active » tant que la scène est en cours.
+ * @returns { [sceneId]: string | null }
+ */
+export function cinemaSceneMarks(scenes = []) {
+    const marks = {};
+    for (const s of scenes) {
+        if (!CINEMA_SCENE.test(norm(s?.metadata?.name).trim())) continue;
+        const st = s.status || {};
+        marks[s.id] = st.last_recall || (st.active && st.active !== 'inactive' ? 'active' : null);
+    }
+    return marks;
+}
+
+/** Une scène « Cinéma » vient-elle d'être lancée depuis le relevé précédent ? (premier relevé : non) */
+export function cinemaSceneRecalled(before, now) {
+    if (!before) return false;
+    return Object.entries(now).some(([id, mark]) => mark && mark !== before[id]);
+}
+
+/**
+ * La séance tient-elle encore ? Non quand plus aucune lampe n'est comme le cinéma l'a laissée :
+ * quelqu'un a rallumé le salon (« Hey Google, allume le salon ») ou tout éteint.
+ * @param active { dimmed: { id: bri }, off: [ids] }
+ * @param lights état v1 du pont { id: { state } }
+ */
+export function cinemaStillApplied(active, lights = {}) {
+    const dimmedHeld = Object.keys(active?.dimmed || {}).some((id) => lights[id]?.state?.on && lights[id].state.bri === CINEMA_BRI);
+    const offHeld = (active?.off || []).some((id) => lights[id] && !lights[id].state?.on);
+    return dimmedHeld || offHeld;
 }
 
 /** Carte « Cinéma » de l'accueil : seulement pendant une séance, pour remettre la lumière. */
