@@ -361,6 +361,25 @@ export const getApps = async (deviceId) => {
     }
 };
 
+/**
+ * Applis ouvertes et veille de l'écran. Un projecteur Google TV reste joignable en veille :
+ * isStandBy dit si l'écran est vraiment allumé (l'IPTV, elle, ne déclare aucune appli Cast).
+ */
+export const getReceiverState = async (deviceId) => {
+    const { conn } = await connectDevice(deviceId);
+    try {
+        const status = await readReceiverStatus(conn.receiver);
+        return {
+            apps: (status.applications || [])
+                .filter((a) => a.appId !== BACKDROP_APP_ID && !a.isIdleScreen)
+                .map((a) => ({ appId: a.appId, sessionId: a.sessionId, name: a.displayName })),
+            standby: typeof status.isStandBy === 'boolean' ? status.isStandBy : null,
+        };
+    } finally {
+        conn.cleanup();
+    }
+};
+
 /** Ouvre une page web en plein écran sur un Nest Hub. */
 export const showPage = async (deviceId, url) => {
     const { device, conn: { client, receiver, cleanup } } = await connectDevice(deviceId);

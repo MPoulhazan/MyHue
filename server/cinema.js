@@ -1,11 +1,12 @@
 /**
  * Mode cinéma : le soir, quand le projecteur est allumé (Netflix, YouTube, IPTV, un cast…),
  * les lampes allumées du salon et de la salle à manger passent à 20 % et l'étagère s'éteint.
- * Quand le projecteur s'éteint (1 min hors réseau), tout revient comme avant.
+ * Quand le projecteur s'éteint (1 min en veille ou hors réseau), tout revient comme avant.
  *
- * L'IPTV n'est pas une appli Cast : le projecteur ne la déclare pas. C'est donc le projecteur
- * allumé (il répond sur le réseau) qui fait la séance, pas l'appli (vu le 2026-12-15 : passé de
- * YouTube à l'IPTV, la lumière était revenue au bout d'une minute).
+ * L'IPTV n'est pas une appli Cast : le projecteur ne la déclare pas. C'est donc l'écran allumé
+ * (isStandBy faux dans le statut Cast) qui fait la séance, pas l'appli (2026-12-15 : passé de
+ * YouTube à l'IPTV, la lumière était revenue). Joignable ne suffit pas : en veille le projecteur
+ * reste sur le réseau (2026-12-16, cinéma lancé maison vide). Maison vide : jamais de séance.
  *
  * Aussi sur demande : scène Hue « Cinéma » du salon (« Hey Google, active Cinéma »), voix MyHue
  * (« mets le mode cinéma »). MyHue repère le rappel de la scène et applique le vrai plan à partir
@@ -23,6 +24,7 @@ import * as castService from './castService.js';
 import * as circadian from './circadian.js';
 import * as journal from './journal.js';
 import * as veillee from './veillee.js';
+import * as away from './away.js';
 import { hueClient, hueBaseUrl, hueV2Get } from './hue.js';
 import { cinemaPlan, isEvening, CINEMA_BRI, cinemaSceneMarks, cinemaSceneRecalled, cinemaStillApplied } from './fireplaceLogic.js';
 
@@ -31,6 +33,7 @@ const ENABLED = process.env.CINEMA_ENABLED !== 'false';
 const TZ = process.env.TZ || 'America/Toronto';
 const POLL_MS = 20_000;
 const SCENE_POLL_MS = 4_000; // la scène de Google Home doit être corrigée vite
+const ARRIVAL_GRACE_MS = 3 * 60_000; // lumières rallumées par le retour : pas une sortie du cinéma
 const IDLE_POLLS_TO_STOP = 3; // ~1 min hors réseau : le projecteur est éteint (pas une simple coupure)
 
 let active = null; // { since, app, manual, sawProjector, dimmed: { id: bri }, off: [ids] }
@@ -39,6 +42,7 @@ let dismissed = false; // sorti à la main : pas de nouveau cinéma tant que le 
 let busy = false;
 let sceneMarks = null; // dernier relevé des scènes « Cinéma »
 let snapshot = null; // lampes du salon au relevé précédent : l'état d'avant la scène
+let projectorOn = false; // écran allumé (pas seulement joignable) au dernier passage
 
 const localMinutes = () => {
     const [h, m] = new Date().toLocaleTimeString('fr-FR', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).split(':').map(Number);
@@ -98,7 +102,7 @@ async function leave(source = null) {
 /** Sortie à la main, projecteur allumé : la lumière revient et le mode ne se relance pas. */
 export async function exit(source = 'écran') {
     if (!active) return getStatus();
-    dismissed = Boolean(castService.findDevice(TV)?.online);
+    dismissed = projectorOn;
     idlePolls = 0;
     await leave(source);
     return getStatus();
@@ -108,7 +112,7 @@ export async function exit(source = 'écran') {
 export async function startNow(source = 'voix') {
     if (active) return getStatus();
     dismissed = false;
-    await enter(source, { manual: true, projector: Boolean(castService.findDevice(TV)?.online) });
+    await enter(source, { manual: true, projector: projectorOn });
     return getStatus();
 }
 
@@ -133,17 +137,40 @@ async function tick() {
     if (busy) return;
     busy = true;
     try {
+        // Maison vide : pas de séance (le projecteur reste parfois sur le réseau en veille).
+        // « Je pars » éteint tout : rien à rétablir ; au retour, la séance repart si le projecteur joue.
+        const view = away.getView();
+        if (view.phase && view.phase !== 'home') {
+            if (active) journal.log({ kind: 'system', title: 'Fin du mode cinéma : maison vide', data: { minutes: Math.round((Date.now() - active.since) / 60_000) } });
+            active = null;
+            dismissed = false;
+            idlePolls = 0;
+            return;
+        }
         // Le salon a été rallumé ou éteint à la main (Google Home, interrupteur) : la séance est finie
         if (active) {
             const { data: lights } = await hueClient.get('/lights');
             if (!cinemaStillApplied(active, lights)) {
-                journal.log({ kind: 'system', title: 'Fin du mode cinéma : lumières changées à la main', data: { minutes: Math.round((Date.now() - active.since) / 60_000) } });
-                if (castService.findDevice(TV)?.online) dismissed = true;
+                // Le retour à la maison rallume tout : ce n'est pas un « non merci » au cinéma
+                const byArrival = view.arrivedAt && Date.now() - view.arrivedAt < ARRIVAL_GRACE_MS;
+                journal.log({ kind: 'system', title: byArrival ? 'Mode cinéma : lumières rallumées par le retour' : 'Fin du mode cinéma : lumières changées à la main', data: { minutes: Math.round((Date.now() - active.since) / 60_000) } });
+                if (!byArrival && projectorOn) dismissed = true;
                 active = null;
+                if (byArrival) return; // au prochain passage, la séance reprend sur les lumières du retour
             }
         }
         const tv = castService.findDevice(TV);
-        if (!tv?.online) {
+        let screen = null;
+        if (tv?.online) {
+            try {
+                screen = await castService.getReceiverState(tv.id);
+            } catch {
+                return; // projecteur momentanément muet : on ne conclut rien
+            }
+        }
+        // Joignable ne suffit pas : en veille, le projecteur reste sur le réseau (vu le 2026-12-16)
+        projectorOn = Boolean(screen && (screen.standby !== true || screen.apps.length));
+        if (!projectorOn) {
             // Lancé à la main sans projecteur : rien à attendre de lui
             const watching = active && (!active.manual || active.sawProjector);
             if ((watching || dismissed) && ++idlePolls >= IDLE_POLLS_TO_STOP) {
@@ -164,8 +191,7 @@ async function tick() {
         }
         if (dismissed || !isEvening(localMinutes(), await dark())) return;
         // L'appli n'est que pour le nom : l'IPTV n'en déclare pas
-        const apps = await castService.getApps(tv.id).catch(() => []);
-        await enter(apps[0]?.name || null, { projector: true });
+        await enter(screen.apps[0]?.name || null, { projector: true });
     } catch (err) {
         console.warn('🎬 Cinéma:', err.message);
     } finally {
@@ -194,7 +220,7 @@ async function sceneTick() {
             return;
         }
         dismissed = false;
-        await enter('Google Home', { before, manual: true, projector: Boolean(castService.findDevice(TV)?.online) });
+        await enter('Google Home', { before, manual: true, projector: projectorOn });
         snapshot = null; // le prochain relevé reprendra l'état cinéma
     } catch (err) {
         if (!/not configured/.test(err.message)) console.warn('🎬 Cinéma (scène):', err.message);

@@ -254,6 +254,7 @@ export const getView = () => ({
     radio: s.radio,
     arrival: s.arrival,
     lastDoorAt: s.lastDoorAt,
+    arrivedAt: s.arrivedAt,
     leftAt: s.phase === 'home' ? null : s.leftAt,
     lampLit: s.lampLit,
     radioOn: s.radioOn,

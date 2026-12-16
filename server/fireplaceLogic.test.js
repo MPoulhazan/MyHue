@@ -71,6 +71,8 @@ test('retour de balade : froid, 16 h 30 – 19 h, après une vraie sortie, une f
     assert.equal(shouldLightOnReturn({ ...base, minutes: RETURN_WINDOW.from - 1 }), false);
     assert.equal(shouldLightOnReturn({ ...base, minutes: at(19) }), false);
     assert.equal(shouldLightOnReturn({ ...base, doneToday: true }), false);
+    // Déjà fait, mais retour dans une maison vide (« Je pars » a éteint le feu) : on le rallume
+    assert.equal(shouldLightOnReturn({ ...base, doneToday: true, wasEmpty: true }), true);
     // On sort (la porte n'avait pas bougé depuis des heures) : pas de feu
     assert.equal(shouldLightOnReturn({ ...base, prevDoorAt: NOW - 5 * 3600_000 }), false);
     // Aller-retour aux poubelles

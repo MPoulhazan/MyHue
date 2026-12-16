@@ -124,11 +124,12 @@ export const WALK_MAX_MS = 3 * 3600_000;
 
 /**
  * La porte d'entrée s'ouvre : est-ce le retour de balade qui mérite un feu ?
- * - entre 16 h 30 et 19 h, moins de 10 °C dehors, pas déjà fait aujourd'hui ;
+ * - entre 16 h 30 et 19 h, moins de 10 °C dehors, pas déjà fait aujourd'hui (sauf retour dans une maison vide) ;
  * - la maison était vide (téléphones partis), ou la porte s'était ouverte 10 min à 3 h plus tôt (la sortie).
  */
 export function shouldLightOnReturn({ minutes, outdoorTemp, wasEmpty, prevDoorAt, now, doneToday }) {
-    if (doneToday) return false;
+    // Maison vide puis retour : « Je pars » a éteint le feu, il se rallume à chaque vrai retour
+    if (doneToday && !wasEmpty) return false;
     if (minutes < RETURN_WINDOW.from || minutes >= RETURN_WINDOW.to) return false;
     if (typeof outdoorTemp !== 'number' || outdoorTemp >= COLD_BELOW) return false;
     if (wasEmpty) return true;
