@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { onlineAfterCheck, isPrivate, cameraRelevance, wantedPower, cameraCommand, OFFLINE_AFTER_MS } from './cameraLogic.js';
+import { onlineAfterCheck, isPrivate, cameraRelevance, wantedPower, cameraCommand, OFFLINE_AFTER_MS, expiredClips, dailyPhotoDue, alertReason, CLIP_KEEP_MS } from './cameraLogic.js';
 
 test('onlineAfterCheck : une réponse = en ligne', () => {
     assert.deepEqual(onlineAfterCheck(null, true, 1000), { online: true, misses: 0, lastSeen: 1000 });
@@ -70,4 +70,26 @@ test('cameraCommand', () => {
     assert.equal(cameraCommand('la caméra est allumée ?'), 'status');
     assert.equal(cameraCommand('est-ce que la caméra filme'), 'status');
     assert.equal(cameraCommand('coupe la lumière'), null);
+});
+
+test('expiredClips : plus d’une semaine', () => {
+    const now = 10 * CLIP_KEEP_MS;
+    assert.deepEqual(expiredClips([{ at: now - CLIP_KEEP_MS - 1 }, { at: now - 1000 }], now).length, 1);
+});
+
+test('dailyPhotoDue : vacances, midi, une fois par jour', () => {
+    const noon = Date.parse('2026-12-20T17:15:00Z'); // 12 h 15 à Montréal
+    assert.equal(dailyPhotoDue({ mode: 'vacation', lastDate: null }, noon), true);
+    assert.equal(dailyPhotoDue({ mode: 'vacation', lastDate: '2026-12-20' }, noon), false);
+    assert.equal(dailyPhotoDue({ mode: 'alarm', lastDate: null }, noon), false);
+    assert.equal(dailyPhotoDue({ mode: 'vacation', lastDate: null }, Date.parse('2026-12-20T15:00:00Z')), false);
+});
+
+test('alertReason : garde, fumée et fuite qui commencent', () => {
+    assert.equal(alertReason({ type: 'guard', what: 'open', sensor: 'Porte d’entrée' }), 'Porte d’entrée ouverte');
+    assert.equal(alertReason({ type: 'guard', what: 'motion', sensor: 'Escalier' }), 'mouvement, Escalier');
+    assert.equal(alertReason({ type: 'sensor', prop: 'smoke', value: true, prev: false, sensor: 'Fumée' }), 'fumée, Fumée');
+    assert.equal(alertReason({ type: 'sensor', prop: 'smoke', value: true, prev: true, sensor: 'Fumée' }), null);
+    assert.equal(alertReason({ type: 'sensor', prop: 'leak', value: false, prev: true, sensor: 'Fuite' }), null);
+    assert.equal(alertReason({ type: 'sensor', prop: 'occupancy', value: true, sensor: 'Salon' }), null);
 });

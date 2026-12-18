@@ -1,0 +1,152 @@
+/**
+ * Surveillance par la caméra du salon (lot 3).
+ *
+ * - Rafale : porte ou mouvement pendant la garde (guard.js, mode alarme ou vacances), fumée ou
+ *   fuite qui commence → si la caméra veille (allumée), une photo tout de suite sur Telegram, une
+ *   2e 5 s plus tard, puis un clip de 15 s. Caméra en veille (quelqu'un est là, ou coupée à la
+ *   main) : rien, la vie privée passe d'abord.
+ * - Les clips sont gardés 7 jours dans /data/camera-clips (visibles dans la carte Caméra).
+ * - Mode vacances : une photo du salon à midi, avec la température et l'état de la maison.
+ *
+ * Automatismes intégrés « camera.alert » et « camera.daily » : coupables dans Réglages › Automatismes.
+ */
+import { join } from 'path';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync, unlinkSync } from 'fs';
+import { DATA_DIR, dataFile } from './dataDir.js';
+import { bus } from './events.js';
+import * as camera from './camera.js';
+import * as guard from './guard.js';
+import * as notifier from './notifier.js';
+import * as journal from './journal.js';
+import { getSensors } from './sensors.js';
+import { indoorClimate } from './sensorRoles.js';
+import { alertReason, expiredClips, dailyPhotoDue, localClock, ALERT_GAP_MS } from './cameraLogic.js';
+
+const TZ = process.env.TZ || 'America/Toronto';
+const CLIPS_DIR = join(DATA_DIR, 'camera-clips');
+const STATE_FILE = dataFile('camera-watch.json');
+const CLIP_SECONDS = 15;
+
+let state = { lastDaily: null };
+try {
+    if (existsSync(STATE_FILE)) state = { ...state, ...JSON.parse(readFileSync(STATE_FILE, 'utf8')) };
+} catch { /* défauts */ }
+const saveState = () => { try { writeFileSync(STATE_FILE, JSON.stringify(state), 'utf8'); } catch { /* pas grave */ } };
+
+const hm = (ts) => new Date(ts).toLocaleTimeString('fr-CA', { timeZone: TZ, hour: 'numeric', minute: '2-digit' }).replace(':', ' h ');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const ensureDir = () => { if (!existsSync(CLIPS_DIR)) mkdirSync(CLIPS_DIR, { recursive: true }); };
+
+// ── Clips ────────────────────────────────────────────────────────────────────
+
+/** Les clips gardés, du plus récent au plus ancien : [{ id, at, reason }] */
+export function listClips() {
+    if (!existsSync(CLIPS_DIR)) return [];
+    return readdirSync(CLIPS_DIR)
+        .filter((f) => f.endsWith('.json'))
+        .map((f) => { try { return JSON.parse(readFileSync(join(CLIPS_DIR, f), 'utf8')); } catch { return null; } })
+        .filter((c) => c && existsSync(join(CLIPS_DIR, `${c.id}.mp4`)))
+        .sort((a, b) => b.at - a.at);
+}
+
+/** Chemin du fichier d'un clip (vidéo ou image), ou null. */
+export function clipPath(id, ext = 'mp4') {
+    if (!/^\d{13}$/.test(String(id)) || !['mp4', 'jpg'].includes(ext)) return null;
+    const p = join(CLIPS_DIR, `${id}.${ext}`);
+    return existsSync(p) ? p : null;
+}
+
+export function deleteClip(id) {
+    if (!/^\d{13}$/.test(String(id))) return false;
+    for (const ext of ['mp4', 'jpg', 'json']) {
+        const p = join(CLIPS_DIR, `${id}.${ext}`);
+        if (existsSync(p)) unlinkSync(p);
+    }
+    return true;
+}
+
+function purge() {
+    for (const c of expiredClips(listClips())) deleteClip(c.id);
+}
+
+// ── Rafale ───────────────────────────────────────────────────────────────────
+
+let busy = false;
+let lastBurst = 0;
+
+/** Photo, 2e photo 5 s après, puis clip de 15 s rangé et envoyé. */
+async function burst(reason) {
+    const v = camera.getView();
+    if (!v.online || v.asleep !== false) return; // en veille ou débranchée : rien
+    if (busy || Date.now() - lastBurst < ALERT_GAP_MS) return;
+    busy = true;
+    lastBurst = Date.now();
+    const at = Date.now();
+    try {
+        if (!(await camera.videoReady())) return;
+        const first = await camera.snapshot().catch(() => null);
+        if (first) await notifier.sendMedia({ kind: 'photo', data: first.jpeg, caption: `📷 Salon, ${hm(first.at)} — ${reason}`, builtin: 'camera.alert', detail: reason });
+        await sleep(5_000);
+        const second = await camera.snapshot().catch(() => null);
+        if (second && second !== first) await notifier.sendMedia({ kind: 'photo', data: second.jpeg, caption: `📷 Salon, 5 s après`, silent: true, builtin: 'camera.alert' });
+
+        const mp4 = await camera.recordClip(CLIP_SECONDS);
+        if (mp4) {
+            ensureDir();
+            writeFileSync(join(CLIPS_DIR, `${at}.mp4`), mp4);
+            if (first) writeFileSync(join(CLIPS_DIR, `${at}.jpg`), first.jpeg);
+            writeFileSync(join(CLIPS_DIR, `${at}.json`), JSON.stringify({ id: String(at), at, reason, seconds: CLIP_SECONDS }));
+            await notifier.sendMedia({ kind: 'video', data: mp4, caption: `🎬 ${CLIP_SECONDS} s du salon (${hm(at)})`, silent: true, builtin: 'camera.alert' });
+        }
+        journal.log({ kind: 'automation', title: `Caméra du salon : photos${mp4 ? ' et clip' : ''} envoyés (${reason})`, data: { camera: 'alert', clip: mp4 ? String(at) : null } });
+    } catch (err) {
+        console.warn('[Caméra] Rafale :', err.message);
+    } finally {
+        busy = false;
+    }
+}
+
+// ── Photo de midi en vacances ────────────────────────────────────────────────
+
+async function houseLine() {
+    try {
+        const sensors = await getSensors();
+        const t = indoorClimate(sensors).map((s) => s.props.temperature).filter(Number.isFinite);
+        const open = sensors.filter((s) => s.type === 'door' && s.props?.isOpen === true).map((s) => s.name);
+        const temp = t.length ? `${(t.reduce((a, b) => a + b, 0) / t.length).toFixed(1).replace('.', ',')}° dedans` : null;
+        return [temp, open.length ? `ouvert : ${open.join(', ')}` : 'tout est fermé'].filter(Boolean).join(', ');
+    } catch {
+        return null;
+    }
+}
+
+async function dailyTick() {
+    const now = Date.now();
+    if (!dailyPhotoDue({ mode: guard.getView().mode, lastDate: state.lastDaily }, now, TZ)) return;
+    const v = camera.getView();
+    if (!v.online || v.asleep !== false) return;
+    state.lastDaily = localClock(now, TZ).date;
+    saveState();
+    const shot = await camera.snapshot().catch(() => null);
+    if (!shot) return;
+    const line = await houseLine();
+    await notifier.sendMedia({ kind: 'photo', data: shot.jpeg, caption: `🏠 Midi à la maison${line ? ` : ${line}` : ''}.`, silent: true, builtin: 'camera.daily', detail: line || '' });
+}
+
+export function start() {
+    bus.on('guard-alert', (e) => {
+        const reason = alertReason({ type: 'guard', ...e });
+        if (reason) burst(reason);
+    });
+    bus.on('sensor', (e) => {
+        if (e?.prop !== 'smoke' && e?.prop !== 'leak') return;
+        const reason = alertReason({ type: 'sensor', prop: e.prop, value: e.value, prev: e.prev, sensor: e.sensor?.name || 'capteur' });
+        if (reason) burst(reason);
+    });
+    purge();
+    setInterval(purge, 60 * 60_000);
+    setInterval(() => dailyTick().catch(() => {}), 60_000);
+}
+
+/** Pour essayer depuis l'appli : une rafale sans alerte. */
+export const test = () => burst('essai');

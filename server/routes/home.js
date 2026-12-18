@@ -64,6 +64,7 @@ import { dataFile } from '../dataDir.js';
 import { synthesize } from '../tts.js';
 import { hueV2Get } from '../hue.js';
 import * as camera from '../camera.js';
+import * as cameraWatch from '../cameraWatch.js';
 
 export const router = express.Router();
 
@@ -342,6 +343,21 @@ router.post('/api/camera/power', async (req, res) => {
 });
 router.post('/api/camera/settings', async (req, res) => {
     try { res.json(await camera.setAutoSleep(req.body?.autoSleep !== false)); homeFeed.invalidate(); } catch (e) { res.status(503).json({ error: e.message }); }
+});
+// Clips des alertes (7 jours) et essai de la rafale
+router.get('/api/camera/clips', (_req, res) => res.json({ clips: cameraWatch.listClips() }));
+router.get('/api/camera/clips/:file', (req, res) => {
+    const m = /^(\d{13})\.(mp4|jpg)$/.exec(req.params.file);
+    const p = m && cameraWatch.clipPath(m[1], m[2]);
+    if (!p) return res.status(404).json({ error: 'clip introuvable' });
+    res.sendFile(p, { headers: { 'Cache-Control': 'private, max-age=3600' } });
+});
+router.delete('/api/camera/clips/:id', (req, res) => res.json({ ok: cameraWatch.deleteClip(req.params.id), clips: cameraWatch.listClips() }));
+router.post('/api/camera/test', (_req, res) => {
+    const v = camera.getView();
+    if (!v.online || v.asleep !== false) return res.status(409).json({ error: 'La caméra doit être allumée pour un essai' });
+    cameraWatch.test();
+    res.json({ ok: true });
 });
 router.get('/api/camera/live.mp4', (req, res) => camera.pipeLive(req, res).catch((e) => res.headersSent ? res.end() : res.status(503).json({ error: e.message })));
 

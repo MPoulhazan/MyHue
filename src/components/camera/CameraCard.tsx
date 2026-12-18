@@ -5,6 +5,7 @@ import { cameraPoll } from '../home/widgets/polls';
 import { StatusPill, WidgetCard } from '../home/widgets/WidgetCard';
 import { Icon } from '../Icon';
 import { CameraLive } from './CameraLive';
+import { CameraClips } from './CameraClips';
 import './Camera.css';
 
 /** /api/camera (server/camera.js) */
@@ -82,6 +83,8 @@ function CameraSettings({ view }: { view: CameraView }) {
     };
     return (
         <div className="camera-settings">
+            <CameraClips canTest={view.online && view.asleep === false} />
+            <h3>Réglages</h3>
             {view.canSleep ? (
                 <div className="camera-switch">
                     <span>

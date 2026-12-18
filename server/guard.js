@@ -205,6 +205,8 @@ const alert = async (entry, what) => {
     const { min } = localParts(now);
     const text = `🚨 ${LABEL[config.mode]} : ${what === 'open' ? `${entry.name} vient de s’ouvrir` : `mouvement, ${entry.name}`} (${hm(min)}).`;
     journal.log({ kind: 'automation', title: text, data: { did: entry.ieee, level: 'alert' } });
+    // La caméra du salon envoie ses photos et son clip (cameraWatch.js)
+    bus.emit('guard-alert', { mode: config.mode, sensor: entry.name, what, text });
     await notifier.notify({
         text,
         builtin: 'guard',

@@ -51,6 +51,8 @@ export const REGISTRY = [
     // Sécurité : toujours actifs
     { id: 'alarm', area: 'Sécurité', name: 'Alarme fumée ou fuite', desc: 'Lampes en rouge et annonce sur toutes les enceintes.', channels: { voice: 'Toutes les enceintes', lamp: 'Lampes de la maison' }, locked: true },
     { id: 'guard', area: 'Sécurité', name: 'Mode garde', desc: 'Porte ou mouvement pendant la garde : message Telegram.', channels: { telegram: 'Telegram' }, locked: true },
+    { id: 'camera.alert', area: 'Sécurité', name: 'Photos de la caméra', desc: 'Porte ou mouvement pendant la garde, fumée ou fuite : si la caméra du salon veille, deux photos puis un clip de 15 s sur Telegram (clips gardés 7 jours).', channels: { telegram: 'Telegram' } },
+    { id: 'camera.daily', area: 'Sécurité', name: 'Photo de midi en vacances', desc: 'En mode vacances, une photo du salon à midi avec la température et l’état de la maison.', channels: { telegram: 'Telegram' } },
 ];
 
 export const byId = new Map(REGISTRY.map((d) => [d.id, d]));

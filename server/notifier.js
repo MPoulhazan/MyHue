@@ -66,6 +66,37 @@ export const notify = async ({ text, buttons = [], silent = false, builtin = nul
     return sent;
 };
 
+/**
+ * Une photo (JPEG) ou une vidéo (MP4) avec sa légende, envoyée par fichier (multipart).
+ * @param {object} m
+ * @param {'photo'|'video'} m.kind
+ * @param {Buffer} m.data
+ * @param {string} [m.caption]
+ */
+export const sendMedia = async ({ kind, data, caption = '', silent = false, builtin = null, detail = '' }) => {
+    if (builtin && !builtins.allows(builtin, 'telegram')) return false;
+    if (!isConfigured() || !data?.length) return false;
+    const method = kind === 'video' ? 'sendVideo' : 'sendPhoto';
+    let sent = false;
+    for (const chat_id of USER_IDS) {
+        const form = new FormData();
+        form.append('chat_id', String(chat_id));
+        if (caption) form.append('caption', caption);
+        if (silent) form.append('disable_notification', 'true');
+        if (kind === 'video') form.append('supports_streaming', 'true');
+        form.append(kind, new Blob([data], { type: kind === 'video' ? 'video/mp4' : 'image/jpeg' }), kind === 'video' ? 'salon.mp4' : 'salon.jpg');
+        try {
+            const r = await fetch(`https://api.telegram.org/bot${TOKEN}/${method}`, { method: 'POST', body: form, signal: AbortSignal.timeout(60_000) });
+            if (!r.ok) throw new Error((await r.json().catch(() => ({})))?.description || String(r.status));
+            sent = true;
+        } catch (err) {
+            console.error(`❌ Telegram (${kind}) vers ${chat_id}:`, err.message);
+        }
+    }
+    if (sent && builtin) builtins.ran(builtin, 'telegram', detail);
+    return sent;
+};
+
 /** Exécute le bouton cliqué ; renvoie le texte de confirmation à afficher. */
 export const handleCallback = async (data) => {
     const m = /^nb:([0-9a-f]+):(\d+)$/.exec(data || '');

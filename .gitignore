@@ -53,3 +53,5 @@ server/data/house-layout.json
 server/data/house-lamps.json
 # Caméra : clé locale miIO (secret)
 server/data/camera.json
+server/data/camera-watch.json
+server/data/camera-clips/

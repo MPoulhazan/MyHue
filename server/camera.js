@@ -99,6 +99,55 @@ async function setPower(on, why) {
     power = on ? 'on' : 'off';
     if (!on) shot = null;
     bus.emit('camera', { online: Boolean(health?.online), power });
+    if (on) verifyVideo(token).catch(() => {});
+}
+
+const frameSize = async () => {
+    const r = await fetch(`${GO2RTC}/api/frame.jpeg?src=${encodeURIComponent(STREAM)}`, { signal: AbortSignal.timeout(SNAPSHOT_TIMEOUT_MS) }).catch(() => null);
+    return r?.ok ? (await r.arrayBuffer()).byteLength : 0;
+};
+const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
+
+let verifying = null;
+/**
+ * Après une longue veille, « allume-toi » ne relance pas toujours la vidéo (allumée mais
+ * image vide, vu le 2026-12-18) ; éteindre puis rallumer la relance. On vérifie donc qu'une
+ * image sort, sinon on refait le cycle une fois. Résout true si la vidéo est là.
+ */
+function verifyVideo(token) {
+    if (verifying) return verifying;
+    verifying = (async () => {
+        for (let attempt = 0; attempt < 2; attempt++) {
+            await sleepMs(8_000);
+            if (power !== 'on') return false;
+            if ((await frameSize()) > 1000) return true;
+            if (attempt === 0) {
+                console.warn('[Caméra] Allumée sans image : éteinte puis rallumée');
+                await miio.call(device.ip, token, 'set_power', ['off']).catch(() => {});
+                await sleepMs(3_000);
+                await miio.call(device.ip, token, 'set_power', ['on']).catch(() => {});
+            }
+        }
+        console.warn('[Caméra] Toujours pas d’image après le réveil');
+        return false;
+    })().finally(() => { verifying = null; });
+    return verifying;
+}
+
+/** Attend la fin d'un réveil en cours (au plus ~30 s) ; true si la vidéo est là. */
+export const videoReady = async () => (verifying ? verifying : power === 'on');
+
+/** Un clip MP4 (HEVC) de `seconds` secondes, ou null (caméra en veille ou muette). */
+export async function recordClip(seconds = 15) {
+    if (!ENABLED || power === 'off' || !health?.online) return null;
+    try {
+        const r = await fetch(`${GO2RTC}/api/stream.mp4?src=${encodeURIComponent(STREAM)}&duration=${seconds}`, { signal: AbortSignal.timeout((seconds + 40) * 1000) });
+        if (!r.ok) return null;
+        const mp4 = Buffer.from(await r.arrayBuffer());
+        return mp4.length > 5_000 ? mp4 : null;
+    } catch {
+        return null;
+    }
 }
 
 /** Met la caméra dans l'état voulu (veille automatique, réveil ou coupure à la main). */

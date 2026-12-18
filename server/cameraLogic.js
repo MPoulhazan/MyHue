@@ -71,3 +71,36 @@ export function cameraCommand(text) {
     if (/\b(rallume|allume|reveille|active|relance|remets?)\b/.test(t)) return 'on';
     return null;
 }
+
+// ── Surveillance (cameraWatch.js) ────────────────────────────────────────────
+
+/** Les clips sont gardés une semaine. */
+export const CLIP_KEEP_MS = 7 * 24 * 60 * 60_000;
+/** Une seule rafale (photos + clip) à la fois, et pas plus d'une par minute. */
+export const ALERT_GAP_MS = 60_000;
+
+/** Les clips trop vieux, à effacer. */
+export const expiredClips = (clips, now = Date.now()) => clips.filter((c) => now - c.at > CLIP_KEEP_MS);
+
+/** Date locale AAAA-MM-JJ et minutes depuis minuit. */
+export function localClock(now, tz = 'America/Toronto') {
+    const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(now)).map((x) => [x.type, x.value]));
+    return { date: `${p.year}-${p.month}-${p.day}`, min: Number(p.hour) * 60 + Number(p.minute) };
+}
+
+/** Photo de midi : mode vacances, entre 12 h et 12 h 59, une fois par jour. */
+export function dailyPhotoDue({ mode, lastDate }, now = Date.now(), tz = 'America/Toronto') {
+    if (mode !== 'vacation') return false;
+    const { date, min } = localClock(now, tz);
+    return min >= 12 * 60 && min < 13 * 60 && lastDate !== date;
+}
+
+/** Ce qui déclenche une rafale de la caméra, ou null. */
+export function alertReason(e) {
+    if (e?.type === 'guard') return e.what === 'open' ? `${e.sensor} ouverte` : `mouvement, ${e.sensor}`;
+    if (e?.type === 'sensor' && e.value === true && e.prev !== true) {
+        if (e.prop === 'smoke') return `fumée, ${e.sensor}`;
+        if (e.prop === 'leak') return `fuite d’eau, ${e.sensor}`;
+    }
+    return null;
+}
