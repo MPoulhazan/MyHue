@@ -291,6 +291,21 @@ export async function frame(width = 320) {
     }
 }
 
+// ── Tourner la caméra (moteur pan/tilt, commande miIO locale) ─────────────────
+const MOTOR = { left: 1, right: 2, up: 3, down: 4 };
+
+/** Un pas dans une direction : 'left' | 'right' | 'up' | 'down'. */
+export async function move(dir) {
+    const op = MOTOR[dir];
+    if (!op) throw Object.assign(new Error('direction inconnue'), { status: 400 });
+    const blocked = talkBlocked();
+    if (blocked) throw Object.assign(new Error(blocked), { status: 409 });
+    const token = await ensureToken();
+    if (!token || !device.ip) throw Object.assign(new Error('clé locale manquante'), { status: 503 });
+    const out = await miio.call(device.ip, token, 'set_motor', { operation: op });
+    return { ok: true, out };
+}
+
 // ── Parler à Cooper : un son joué par le haut-parleur de la caméra ─────────────
 // go2rtc va chercher le son chez MyHue (adresse locale à usage unique) et le convertit
 // lui-même en PCMA 8 kHz pour le canal retour de la caméra.

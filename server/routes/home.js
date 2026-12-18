@@ -345,6 +345,15 @@ router.post('/api/camera/power', async (req, res) => {
 router.post('/api/camera/settings', async (req, res) => {
     try { res.json(await camera.setAutoSleep(req.body?.autoSleep !== false)); homeFeed.invalidate(); } catch (e) { res.status(503).json({ error: e.message }); }
 });
+// Tourner la caméra d'un pas
+router.post('/api/camera/move', async (req, res) => {
+    try {
+        res.json(await camera.move(String(req.body?.dir || '')));
+    } catch (err) {
+        res.status(err.status || 500).json({ error: err.message });
+    }
+});
+
 // Parler à Cooper : un son enregistré (corps brut) ou une phrase ({ text }) joué au salon
 router.post('/api/camera/talk', express.raw({ type: ['audio/*', 'video/webm', 'application/octet-stream'], limit: '8mb' }), async (req, res) => {
     try {
