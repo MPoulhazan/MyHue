@@ -63,6 +63,7 @@ import { clipName, LINES } from '../cooperCallLogic.js';
 import { dataFile } from '../dataDir.js';
 import { synthesize } from '../tts.js';
 import { hueV2Get } from '../hue.js';
+import * as camera from '../camera.js';
 
 export const router = express.Router();
 
@@ -324,6 +325,20 @@ router.post('/api/fireplace', async (req, res) => {
 });
 
 // Mode cinéma (projecteur) : remettre la lumière normale sans éteindre le projecteur
+// --- Caméra du salon (go2rtc) : état, photo, vidéo en direct ---
+router.get('/api/camera', (_req, res) => res.json(camera.getView()));
+router.get('/api/camera/snapshot.jpg', async (req, res) => {
+    try {
+        // ?last=1 : la dernière photo prise, sans réveiller la caméra
+        const s = req.query.last ? camera.lastSnapshot() : await camera.snapshot();
+        if (!s) return res.status(404).json({ error: 'pas encore de photo' });
+        res.set({ 'Cache-Control': 'no-store', 'X-Shot-At': String(s.at) }).type('jpeg').send(s.jpeg);
+    } catch (e) {
+        res.status(e.status || 503).json({ error: e.message });
+    }
+});
+router.get('/api/camera/live.mp4', (req, res) => camera.pipeLive(req, res).catch((e) => res.headersSent ? res.end() : res.status(503).json({ error: e.message })));
+
 router.get('/api/cinema', (_req, res) => res.json(cinema.getStatus()));
 router.post('/api/cinema/exit', async (_req, res) => {
     try {

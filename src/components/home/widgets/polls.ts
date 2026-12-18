@@ -10,6 +10,7 @@ import type { MusicHome } from '../../../services/musicApi';
 import type { AdventView } from '../../advent/types';
 import type { VeilleeStatus } from '../../veillee/VeilleeCard';
 import type { CinemaStatus } from '../../cinema/CinemaCard';
+import type { CameraView } from '../../camera/CameraCard';
 import type { NoelView } from '../../noel/NoelMorning';
 import type { HomeFeed, Pin, WidgetId } from './meta';
 import type { Tonight } from '../../../pages/outingTypes';
@@ -33,6 +34,8 @@ export const adventPoll = createSharedPoll<AdventView>(adventDemo ? `/api/advent
 export const veilleePoll = createSharedPoll<VeilleeStatus>('/api/veillee', 30_000);
 // Mode cinéma : 20 s, le rythme de la surveillance du projecteur
 export const cinemaPoll = createSharedPoll<CinemaStatus>('/api/cinema', 20_000);
+// Caméra du salon : branchée ou pas (le Pi vérifie toutes les 5 min), privée si quelqu'un est là
+export const cameraPoll = createSharedPoll<CameraView>('/api/camera', 60_000);
 // Matin de Noël : l'écran « Il est passé ! » doit arriver vite
 export const noelPoll = createSharedPoll<NoelView>('/api/noel', 15_000);
 // Ce soir à deux : le jour d'une sortie prévue

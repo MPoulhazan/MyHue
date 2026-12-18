@@ -28,6 +28,7 @@ import * as mailbox from './mailbox.js';
 import * as cube from './cube.js';
 import * as fireplace from './fireplace.js';
 import * as cinema from './cinema.js';
+import * as camera from './camera.js';
 import * as bixi from './bixi.js';
 import * as commute from './commute.js';
 import * as communauto from './communauto.js';
@@ -122,6 +123,7 @@ app.listen(PORT, () => {
     cube.start();
     fireplace.start();
     cinema.start();
+    camera.start();
     bixi.start();
     commute.start();
     communauto.start();

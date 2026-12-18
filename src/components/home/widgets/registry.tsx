@@ -11,6 +11,7 @@ import { CooperCard } from '../../cooper/CooperCard';
 import { AdventCard } from '../../advent/AdventCard';
 import { VeilleeCard } from '../../veillee/VeilleeCard';
 import { CinemaCard } from '../../cinema/CinemaCard';
+import { CameraCard } from '../../camera/CameraCard';
 import { TonightCard } from '../../outing/TonightCard';
 import { MailboxCard } from '../../mailbox/MailboxCard';
 import { MovesCard } from '../../moves/MovesCard';
@@ -40,6 +41,7 @@ const RENDER: Record<WidgetId, (ctx: WidgetCtx) => ReactNode> = {
     advent: () => <AdventCard />,
     veillee: () => <VeilleeCard />,
     cinema: () => <CinemaCard />,
+    camera: () => <CameraCard />,
     tonight: () => <TonightCard />,
     cooper: () => <CooperCard />,
     mail: () => <MailboxCard />,
@@ -51,7 +53,7 @@ const RENDER: Record<WidgetId, (ctx: WidgetCtx) => ReactNode> = {
 };
 
 const CHIP_ICON: Record<WidgetId, IconName | null> = {
-    guard: 'shield', city: 'city', advent: 'gift', veillee: 'flame', cinema: 'screen', tonight: 'heart', cooper: null, mail: 'mail', music: 'music', house: 'home', moves: 'bike', sky: 'moon', journal: 'list',
+    guard: 'shield', city: 'city', advent: 'gift', veillee: 'flame', cinema: 'screen', camera: 'camera', tonight: 'heart', cooper: null, mail: 'mail', music: 'music', house: 'home', moves: 'bike', sky: 'moon', journal: 'list',
 };
 
 /** Les cartes pleines des widgets demandés, dans l'ordre donné. */

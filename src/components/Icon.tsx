@@ -9,7 +9,7 @@ export type IconName =
     | 'play' | 'pause' | 'stop' | 'volume' | 'minus' | 'radio' | 'list'
     | 'trash' | 'drop' | 'wifi' | 'refresh' | 'chat'
     | 'mail' | 'bike' | 'metro' | 'city' | 'shield' | 'flame' | 'dice'
-    | 'next' | 'prev' | 'shuffle' | 'search' | 'leaf' | 'target' | 'bolt' | 'bowl' | 'timer' | 'waves' | 'user' | 'heart' | 'car' | 'walk' | 'gift';
+    | 'next' | 'prev' | 'shuffle' | 'search' | 'leaf' | 'target' | 'bolt' | 'bowl' | 'timer' | 'waves' | 'user' | 'heart' | 'car' | 'walk' | 'gift' | 'camera';
 
 const PATHS: Record<IconName, string> = {
     home: 'M3 11l9-7 9 7M5 10v10h5v-6h4v6h5V10',
@@ -28,6 +28,7 @@ const PATHS: Record<IconName, string> = {
     door: 'M5 21V3h11v18M16 21h3M13 12h.01M5 21H3',
     drag: 'M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01',
     screen: 'M3 5h18v12H3zM8 21h8',
+    camera: 'M4 8h3l2-3h6l2 3h3v11H4zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z',
     glass: 'M8 3h8l-1 7a3 3 0 0 1-6 0zM12 13v8M9 21h6',
     moon: 'M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z',
     leave: 'M10 17l5-5-5-5M15 12H3M21 3v18',

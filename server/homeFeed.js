@@ -11,6 +11,7 @@ import * as cooper from './cooper.js';
 import * as advent from './advent.js';
 import * as veillee from './veillee.js';
 import * as cinema from './cinema.js';
+import * as camera from './camera.js';
 import * as myDay from './myDay.js';
 import * as mailbox from './mailbox.js';
 import * as musicPlayer from './musicPlayer.js';
@@ -55,6 +56,7 @@ async function gather() {
         advent: await safe(() => advent.getView()),
         veillee: await safe(() => veillee.getStatus()),
         cinema: await safe(() => cinema.getStatus()),
+        camera: await safe(() => camera.getView()),
         // Une sortie prévue aujourd'hui : la carte « Ce soir à deux »
         tonight: await safe(() => myDay.tonightView()),
         mail: await safe(() => mailbox.getView()),
