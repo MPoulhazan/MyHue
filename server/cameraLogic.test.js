@@ -93,3 +93,13 @@ test('alertReason : garde, fumée et fuite qui commencent', () => {
     assert.equal(alertReason({ type: 'sensor', prop: 'leak', value: false, prev: true, sensor: 'Fuite' }), null);
     assert.equal(alertReason({ type: 'sensor', prop: 'occupancy', value: true, sensor: 'Salon' }), null);
 });
+
+test('cooperMessage : ce qu’on dit à Cooper', async () => {
+    const { cooperMessage } = await import('./cameraLogic.js');
+    assert.equal(cooperMessage('Dis à Cooper que j’arrive bientôt'), 'J’arrive bientôt');
+    assert.equal(cooperMessage("dis à cooper qu'il est un bon chien"), 'Il est un bon chien');
+    assert.equal(cooperMessage('Parle à Cooper : coucou mon grand'), 'Coucou mon grand');
+    assert.equal(cooperMessage('dis a cooper « sois sage »'), 'Sois sage');
+    assert.equal(cooperMessage('Cooper a mangé ?'), null);
+    assert.equal(cooperMessage('dis à Cooper'), null);
+});

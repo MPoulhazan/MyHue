@@ -220,6 +220,27 @@ bot.on('callback_query', async (query) => {
     }
 });
 
+/** Télécharge le vocal et le fait jouer au salon ; répond ce qui s'est passé. */
+async function sendVoiceToCooper(chatId, voice) {
+    if (voice.duration > 60) {
+        bot.sendMessage(chatId, '🐶 Trop long pour Cooper : une minute au plus.');
+        return;
+    }
+    bot.sendChatAction(chatId, 'record_voice').catch(() => {});
+    try {
+        const link = await bot.getFileLink(voice.file_id);
+        const file = await axios.get(link, { responseType: 'arraybuffer', timeout: 30000 });
+        await axios.post(`${AGENT_API_URL}/api/camera/talk`, Buffer.from(file.data), {
+            headers: { 'Content-Type': voice.mime_type || 'audio/ogg' },
+            timeout: 30000,
+        });
+        bot.sendMessage(chatId, '🔊 Joué à Cooper au salon.');
+    } catch (error) {
+        const why = error.response?.data?.error || error.message;
+        bot.sendMessage(chatId, `🐶 Pas pu le faire entendre à Cooper : ${why}.`);
+    }
+}
+
 // Gérer tous les messages texte
 bot.on('message', async (msg) => {
     // Ignorer les commandes (elles sont gérées séparément)
@@ -240,6 +261,13 @@ bot.on('message', async (msg) => {
             `Votre ID : ${userId}\n\n` +
             'Contactez l\'administrateur pour obtenir l\'accès.'
         );
+        return;
+    }
+
+    // Un message vocal : joué à Cooper par le haut-parleur de la caméra du salon
+    const voice = msg.voice || msg.audio;
+    if (voice) {
+        await sendVoiceToCooper(chatId, voice);
         return;
     }
 

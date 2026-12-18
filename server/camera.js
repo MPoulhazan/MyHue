@@ -25,6 +25,8 @@ import { bus } from './events.js';
 import { dataFile } from './dataDir.js';
 import * as miio from './miio.js';
 import { deviceToken } from './xiaomiCloud.js';
+import { randomUUID } from 'crypto';
+import { synthesize } from './tts.js';
 import { onlineAfterCheck, isPrivate, wantedPower, MANUAL_WAKE_MS } from './cameraLogic.js';
 
 const STREAM = (process.env.CAMERA_STREAM || 'salon_cam').trim();
@@ -287,6 +289,54 @@ export async function frame(width = 320) {
     } catch {
         return null;
     }
+}
+
+// ── Parler à Cooper : un son joué par le haut-parleur de la caméra ─────────────
+// go2rtc va chercher le son chez MyHue (adresse locale à usage unique) et le convertit
+// lui-même en PCMA 8 kHz pour le canal retour de la caméra.
+
+const SELF = `http://127.0.0.1:${Number(process.env.AGENT_PORT || 5174)}`;
+const TALK_MAX_BYTES = 8 * 1024 * 1024;
+const talkClips = new Map(); // id → { data, type }
+
+/** Le son en attente que go2rtc vienne le chercher. */
+export const talkClip = (id) => talkClips.get(id) || null;
+
+/** Pourquoi on ne peut pas parler maintenant, ou null. */
+export function talkBlocked() {
+    if (!ENABLED) return 'la caméra n’est pas configurée';
+    if (!health?.online) return 'la caméra est débranchée';
+    if (power !== 'on') return isPrivate(presence.anyoneHome()) ? 'la caméra dort, quelqu’un est à la maison' : 'la caméra est en veille';
+    return null;
+}
+
+/**
+ * Joue un son (mp3, ogg/opus de Telegram, webm du navigateur…) au salon.
+ * @param {Buffer} data
+ * @param {string} type  type MIME
+ * @param {string} what  pour le journal
+ */
+export async function talk(data, type = 'audio/mpeg', what = 'un message') {
+    const blocked = talkBlocked();
+    if (blocked) throw Object.assign(new Error(blocked), { status: 409 });
+    if (!data?.length) throw Object.assign(new Error('son vide'), { status: 400 });
+    if (data.length > TALK_MAX_BYTES) throw Object.assign(new Error('son trop long'), { status: 413 });
+    const id = randomUUID();
+    talkClips.set(id, { data, type });
+    setTimeout(() => talkClips.delete(id), 5 * 60_000).unref?.();
+    const src = `ffmpeg:${SELF}/api/camera/talk/${id}#input=file#audio=pcma`;
+    const r = await fetch(`${GO2RTC}/api/streams?dst=${encodeURIComponent(STREAM)}&src=${encodeURIComponent(src)}`, { method: 'POST', signal: AbortSignal.timeout(20_000) });
+    if (!r.ok) throw Object.assign(new Error(`go2rtc a refusé le son (${r.status})`), { status: 502 });
+    journal.log({ kind: 'system', title: `Caméra du salon : ${what} joué pour Cooper`, data: { camera: 'talk' } });
+    return { ok: true };
+}
+
+/** Lit une phrase en voix de synthèse au salon. */
+export async function say(text) {
+    const blocked = talkBlocked();
+    if (blocked) throw Object.assign(new Error(blocked), { status: 409 });
+    const audio = await synthesize(text);
+    return talk(audio, 'audio/mpeg', `« ${String(text).slice(0, 60)} »`);
 }
 
 /** La dernière photo prise, sans en reprendre une. */

@@ -24,7 +24,7 @@ import { veilleeCommand } from '../veilleeLogic.js';
 import { fireplaceCommand, effectCommand, cinemaCommand } from '../fireplaceLogic.js';
 import * as cinema from '../cinema.js';
 import * as camera from '../camera.js';
-import { cameraCommand } from '../cameraLogic.js';
+import { cameraCommand, cooperMessage } from '../cameraLogic.js';
 import * as fireplace from '../fireplace.js';
 import * as noel from '../noel.js';
 import { isSantaQuestion } from '../noelLogic.js';
@@ -128,6 +128,15 @@ router.post('/api/agent', async (req, res) => {
         if (cinemaCmd) {
             const speech = await cinema.voiceAnswer(cinemaCmd).catch((e) => `Je n’ai pas pu régler la lumière : ${e.message}.`);
             return res.json({ message: speech, actions: [], actionResults: [], tier: 'local', intent: 'cinema' });
+        }
+
+        // Niveau 0 : « dis à Cooper que j'arrive » → lu au salon par la caméra
+        const toCooper = cooperMessage(message);
+        if (toCooper) {
+            const speech = await camera.say(toCooper)
+                .then(() => `C’est dit à Cooper : « ${toCooper} »`)
+                .catch((e) => `Je n’ai pas pu parler à Cooper : ${e.message}.`);
+            return res.json({ message: speech, actions: [], actionResults: [], tier: 'local', intent: 'camera-talk' });
         }
 
         // Niveau 0 : « coupe la caméra », « rallume la caméra », « la caméra est allumée ? »

@@ -345,6 +345,24 @@ router.post('/api/camera/power', async (req, res) => {
 router.post('/api/camera/settings', async (req, res) => {
     try { res.json(await camera.setAutoSleep(req.body?.autoSleep !== false)); homeFeed.invalidate(); } catch (e) { res.status(503).json({ error: e.message }); }
 });
+// Parler à Cooper : un son enregistré (corps brut) ou une phrase ({ text }) joué au salon
+router.post('/api/camera/talk', express.raw({ type: ['audio/*', 'video/webm', 'application/octet-stream'], limit: '8mb' }), async (req, res) => {
+    try {
+        const out = Buffer.isBuffer(req.body) && req.body.length
+            ? await camera.talk(req.body, req.get('content-type') || 'audio/mpeg', 'un message vocal')
+            : await camera.say(String(req.body?.text || '').trim().slice(0, 300) || 'Coucou Cooper !');
+        res.json(out);
+    } catch (err) {
+        res.status(err.status || 500).json({ error: err.message });
+    }
+});
+// go2rtc vient chercher le son ici (même machine)
+router.get('/api/camera/talk/:id', localOnly, (req, res) => {
+    const clip = camera.talkClip(req.params.id);
+    if (!clip) return res.status(404).end();
+    res.type(clip.type).send(clip.data);
+});
+
 // Cooper vu par la caméra (maison vide) : dernière fois vu, photo, résumé de l'absence
 router.get('/api/cooper/seen', (_req, res) => res.json(cooperWatch.getView()));
 router.get('/api/cooper/seen.jpg', (_req, res) => {

@@ -65,3 +65,20 @@
 .camera-clip-meta b { color: var(--h-text); font-size: 14px; }
 .camera-clip-meta small { color: var(--h-muted); font-size: 13px; }
 .camera-test { justify-self: start; }
+
+/* Parler à Cooper, sous le direct */
+.camera-talk { display: grid; gap: 10px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--h-line); }
+.camera-talk-btn {
+    display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 56px; padding: 0 18px;
+    border: none; border-radius: 16px; background: var(--h-accent); color: var(--h-on-accent); font: inherit; font-size: 16px; font-weight: 700;
+    cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; font-variant-numeric: tabular-nums;
+}
+.camera-talk-btn.on { background: var(--h-bad); color: #fff; }
+.camera-talk-btn:disabled { opacity: 0.6; }
+.camera-talk-phrases { display: flex; flex-wrap: wrap; gap: 8px; }
+.camera-chip {
+    min-height: 44px; padding: 0 14px; border: 1px solid var(--h-line-2); border-radius: 999px; background: transparent;
+    color: var(--h-text); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
+}
+.camera-chip:disabled { opacity: 0.5; cursor: default; }
+.camera-note.bad { color: var(--h-bad-text, var(--h-bad)); }

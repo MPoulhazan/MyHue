@@ -72,6 +72,16 @@ export function cameraCommand(text) {
     return null;
 }
 
+/**
+ * « Dis à Cooper que j'arrive », « parle à Cooper : coucou mon chien » → le message à lui dire
+ * par le haut-parleur de la caméra, ou null. Le texte garde sa casse et ses accents.
+ */
+export function cooperMessage(text) {
+    const m = String(text || '').trim().match(/^(?:jean[- ]claude[, ]+)?(?:dis|parle|annonce|r[ée]p[èe]te)\s+(?:[àa]|au)\s+cooper\s*(?:que\s+|qu['’]\s*|:|,|-)?\s*(.+)$/i);
+    const msg = m?.[1]?.trim().replace(/^["«“]\s*|\s*["»”]$/g, '');
+    return msg ? msg.charAt(0).toUpperCase() + msg.slice(1) : null;
+}
+
 // ── Surveillance (cameraWatch.js) ────────────────────────────────────────────
 
 /** Les clips sont gardés une semaine. */

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { WidgetSheet } from '../home/widgets/WidgetCard';
 import { Icon } from '../Icon';
+import { CameraTalk } from './CameraTalk';
 
 type Mode = 'connecting' | 'video' | 'photos' | 'error';
 
@@ -82,6 +83,7 @@ export function CameraLive({ onClose }: { onClose: () => void }) {
                 )}
                 {mode === 'photos' && <p className="wcard-line camera-note">Cet écran ne lit pas la vidéo de la caméra : une image toutes les 2 s.</p>}
             </div>
+            {(mode === 'video' || mode === 'photos') && <CameraTalk />}
         </WidgetSheet>
     );
 }

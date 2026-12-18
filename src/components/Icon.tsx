@@ -1,7 +1,7 @@
 // Icônes trait (24×24, stroke = currentColor) — remplacent les emoji dans toute l'app
 
 export type IconName =
-    | 'home' | 'lights' | 'rooms' | 'scenes' | 'agent' | 'music'
+    | 'home' | 'lights' | 'rooms' | 'scenes' | 'agent' | 'music' | 'mic'
     | 'cast' | 'rules' | 'heating' | 'settings' | 'grid' | 'power'
     | 'thermo' | 'door' | 'drag'
     | 'screen' | 'glass' | 'moon' | 'leave' | 'check' | 'close' | 'plus' | 'sun' | 'cloud' | 'menu' | 'battery'
@@ -46,6 +46,7 @@ const PATHS: Record<IconName, string> = {
     pause: 'M8 5v14M16 5v14',
     stop: 'M6 6h12v12H6z',
     volume: 'M4 9v6h4l5 4V5L8 9zM16.5 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12',
+    mic: 'M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3M9 21h6',
     minus: 'M5 12h14',
     radio: 'M4 9h16v11H4zM7 9l10-5M9 14.5a1.5 1.5 0 1 0 0 .01M14 13h3M14 16h3',
     list: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',
