@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import axios from 'axios';
 import { WidgetSheet } from '../home/widgets/WidgetCard';
 import { Icon } from '../Icon';
 import { CameraTalk } from './CameraTalk';
@@ -10,6 +11,43 @@ function keepLive(v: HTMLVideoElement) {
     if (!v.buffered.length) return;
     const end = v.buffered.end(v.buffered.length - 1);
     if (end - v.currentTime > 3) v.currentTime = end - 0.5;
+}
+
+type Dir = 'up' | 'left' | 'right' | 'down';
+const ARROWS: { dir: Dir; label: string; d: string }[] = [
+    { dir: 'up', label: 'Tourner vers le haut', d: 'M6 15l6-6 6 6' },
+    { dir: 'left', label: 'Tourner à gauche', d: 'M15 6l-6 6 6 6' },
+    { dir: 'right', label: 'Tourner à droite', d: 'M9 6l6 6-6 6' },
+    { dir: 'down', label: 'Tourner vers le bas', d: 'M6 9l6 6 6-6' },
+];
+
+/** Croix de flèches posée sur l'image : chaque toucher tourne la caméra d'un pas. */
+function CameraPad() {
+    const busy = useRef(false);
+    const [error, setError] = useState<string | null>(null);
+    const move = async (dir: Dir) => {
+        if (busy.current) return;
+        busy.current = true;
+        try {
+            await axios.post('/api/camera/move', { dir });
+            setError(null);
+        } catch (e) {
+            setError(axios.isAxiosError(e) ? (e.response?.data as { error?: string })?.error || 'pas de réponse' : 'pas de réponse');
+        } finally {
+            // Le moteur met un instant à faire son pas
+            setTimeout(() => { busy.current = false; }, 350);
+        }
+    };
+    return (
+        <div className="camera-pad" role="group" aria-label="Tourner la caméra">
+            {ARROWS.map((a) => (
+                <button key={a.dir} type="button" className={`camera-pad-btn ${a.dir}`} aria-label={a.label} onClick={() => move(a.dir)}>
+                    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path d={a.d} /></svg>
+                </button>
+            ))}
+            {error && <span className="camera-pad-error">{error}</span>}
+        </div>
+    );
 }
 
 /**
@@ -74,6 +112,7 @@ export function CameraLive({ onClose }: { onClose: () => void }) {
                 {mode === 'connecting' && <span className="camera-stage-note">Connexion à la caméra…</span>}
                 {mode === 'error' && <span className="camera-stage-note">La caméra ne répond pas. Elle est peut-être débranchée.</span>}
                 {(mode === 'video' || (mode === 'photos' && photo)) && <span className="camera-live-pill"><i /> En direct</span>}
+                {(mode === 'video' || (mode === 'photos' && photo)) && <CameraPad />}
             </div>
             <div className="camera-actions">
                 {mode === 'video' && (

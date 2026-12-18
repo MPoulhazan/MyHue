@@ -82,3 +82,19 @@
 }
 .camera-chip:disabled { opacity: 0.5; cursor: default; }
 .camera-note.bad { color: var(--h-bad-text, var(--h-bad)); }
+
+/* Flèches pour tourner la caméra, en bas à droite de l'image */
+.camera-pad {
+    position: absolute; right: 12px; bottom: 12px; display: grid; grid-template: repeat(3, 44px) / repeat(3, 44px);
+    grid-template-areas: ". up ." "left . right" ". down ."; gap: 2px;
+}
+.camera-pad-btn {
+    display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: none; border-radius: 50%;
+    background: rgba(0, 0, 0, 0.45); color: #fff; cursor: pointer; backdrop-filter: blur(4px); -webkit-tap-highlight-color: transparent;
+}
+.camera-pad-btn:active { background: rgba(0, 0, 0, 0.7); transform: scale(0.94); }
+.camera-pad-btn.up { grid-area: up; }
+.camera-pad-btn.left { grid-area: left; }
+.camera-pad-btn.right { grid-area: right; }
+.camera-pad-btn.down { grid-area: down; }
+.camera-pad-error { position: absolute; right: 0; bottom: calc(100% + 6px); white-space: nowrap; padding: 4px 10px; border-radius: 999px; background: rgba(0, 0, 0, 0.7); color: #fff; font-size: 12px; }
