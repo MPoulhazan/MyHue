@@ -350,6 +350,24 @@ export const debugScreenshot = () => exclusive(async () => {
     return adb(['-s', serial(), 'exec-out', 'screencap', '-p'], { binary: true, timeout: 20_000 });
 });
 
+/** Santé de la tablette : batterie, charge, temps depuis le démarrage, raisons des derniers redémarrages. */
+export const debugPower = () => exclusive(async () => {
+    await ensureOnline();
+    const run = (cmd) => shell(cmd).catch((e) => `ERR ${e.message}`);
+    const out = {};
+    for (const [k, cmd] of Object.entries({
+        battery: 'dumpsys battery',
+        uptime: 'uptime',
+        bootReason: 'getprop sys.boot.reason; getprop ro.boot.bootreason; getprop persist.sys.boot.reason.history',
+        protect: 'settings get global protect_battery; settings get global charging_mode; settings get secure adaptive_charging_enabled',
+        stayOn: 'settings get global stay_on_while_plugged_in',
+        events: 'logcat -b events -d -t 3000 | grep -E "battery_level|battery_status|power_screen|shutdown|boot_progress_start" | tail -60',
+        sysLog: 'logcat -d -t 4000 | grep -iE "shutdown|low battery|thermal|overheat|charger|plugged" | tail -60',
+        health: 'dumpsys batterystats --checkin | grep -E "^9,0,l,(bt|dc|lv)," | head -5',
+    })) out[k] = (await run(cmd)).trim();
+    return out;
+});
+
 /** Une action : tap, back, scroll (swipe vertical), launch (paquet), myhue (retour à MyHue). */
 export const debugAction = ({ type, x, y, dy, pkg }) => exclusive(async () => {
     await ensureOnline();

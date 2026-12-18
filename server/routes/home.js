@@ -79,6 +79,9 @@ router.get('/api/debug/tablet/screen', localOnly, async (_req, res) => {
 router.get('/api/debug/tablet/screenshot', localOnly, async (_req, res) => {
     try { res.type('png').send(await tabletDebug.debugScreenshot()); } catch (e) { res.status(503).json({ error: e.message }); }
 });
+router.get('/api/debug/tablet/power', localOnly, async (_req, res) => {
+    try { res.json(await tabletDebug.debugPower()); } catch (e) { res.status(503).json({ error: e.message }); }
+});
 router.post('/api/debug/tablet/action', localOnly, async (req, res) => {
     try { await tabletDebug.debugAction(req.body || {}); res.json({ ok: true }); } catch (e) { res.status(503).json({ error: e.message }); }
 });
