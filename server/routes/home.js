@@ -65,6 +65,7 @@ import { synthesize } from '../tts.js';
 import { hueV2Get } from '../hue.js';
 import * as camera from '../camera.js';
 import * as cameraWatch from '../cameraWatch.js';
+import * as cooperWatch from '../cooperWatch.js';
 
 export const router = express.Router();
 
@@ -344,6 +345,14 @@ router.post('/api/camera/power', async (req, res) => {
 router.post('/api/camera/settings', async (req, res) => {
     try { res.json(await camera.setAutoSleep(req.body?.autoSleep !== false)); homeFeed.invalidate(); } catch (e) { res.status(503).json({ error: e.message }); }
 });
+// Cooper vu par la caméra (maison vide) : dernière fois vu, photo, résumé de l'absence
+router.get('/api/cooper/seen', (_req, res) => res.json(cooperWatch.getView()));
+router.get('/api/cooper/seen.jpg', (_req, res) => {
+    const p = cooperWatch.photoPath();
+    if (!p) return res.status(404).json({ error: 'pas encore vu' });
+    res.sendFile(p, { headers: { 'Cache-Control': 'no-store' } });
+});
+
 // Clips des alertes (7 jours) et essai de la rafale
 router.get('/api/camera/clips', (_req, res) => res.json({ clips: cameraWatch.listClips() }));
 router.get('/api/camera/clips/:file', (req, res) => {

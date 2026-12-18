@@ -25,6 +25,7 @@
         "dotenv": "^17.3.1",
         "express": "^5.1.0",
         "framer-motion": "^12.34.0",
+        "jpeg-js": "^0.4.4",
         "kiwicam-broadlinkjs-rm": "^0.9.22",
         "leaflet": "1.9.4",
         "mdns-js": "^1.0.3",

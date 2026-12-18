@@ -277,6 +277,18 @@ export async function snapshot() {
     return shooting;
 }
 
+/** Une petite image (largeur `width`) pour comparer, sans toucher au cache des photos ; null si rien. */
+export async function frame(width = 320) {
+    if (!ENABLED || power !== 'on' || !health?.online) return null;
+    try {
+        const r = await fetch(`${GO2RTC}/api/frame.jpeg?src=${encodeURIComponent(STREAM)}&width=${width}`, { signal: AbortSignal.timeout(SNAPSHOT_TIMEOUT_MS) });
+        const jpeg = r.ok ? Buffer.from(await r.arrayBuffer()) : null;
+        return jpeg && jpeg.length > 500 ? jpeg : null;
+    } catch {
+        return null;
+    }
+}
+
 /** La dernière photo prise, sans en reprendre une. */
 export const lastSnapshot = () => shot;
 

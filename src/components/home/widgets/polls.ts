@@ -36,6 +36,19 @@ export const veilleePoll = createSharedPoll<VeilleeStatus>('/api/veillee', 30_00
 export const cinemaPoll = createSharedPoll<CinemaStatus>('/api/cinema', 20_000);
 // Caméra du salon : branchée ou pas (le Pi vérifie toutes les 5 min), privée si quelqu'un est là
 export const cameraPoll = createSharedPoll<CameraView>('/api/camera', 60_000);
+/** Cooper vu par la caméra quand la maison est vide (server/cooperWatch.js) */
+export interface CooperSeenView {
+    enabled: boolean;
+    /** Maison vide et caméra allumée : elle guette */
+    watching: boolean;
+    seen: { at: number; where: string | null; doing: string | null } | null;
+    /** « Vu il y a 12 min sur le canapé, il dort. » */
+    line: string | null;
+    photo: boolean;
+    /** Résumé de l'absence, gardé 3 h après le retour */
+    summary: { at: number; text: string } | null;
+}
+export const cooperSeenPoll = createSharedPoll<CooperSeenView>('/api/cooper/seen', 60_000);
 // Matin de Noël : l'écran « Il est passé ! » doit arriver vite
 export const noelPoll = createSharedPoll<NoelView>('/api/noel', 15_000);
 // Ce soir à deux : le jour d'une sortie prévue

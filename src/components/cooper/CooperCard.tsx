@@ -3,6 +3,7 @@ import axios from 'axios';
 import { cooperPoll } from '../home/widgets/polls';
 import { StatusPill, WidgetCard } from '../home/widgets/WidgetCard';
 import { isWallScreen, startCall, useCallState } from './callStore';
+import { CooperSeen } from './CooperSeen';
 import './Cooper.css';
 
 // ── Données de /api/cooper (server/cooper.js) ────────────────────────────────
@@ -77,6 +78,7 @@ export function CooperCard() {
                     : <img className={`cooper-photo ${late ? 'late' : ''}`} src="/cooper.jpg" alt="" width={64} height={64} />}
                 <p className="cooper-bubble" aria-live="polite">{view.line}</p>
             </div>
+            <CooperSeen />
             {missedN > 0 && (
                 <div className="cooper-missed">
                     <span className="cooper-missed-dot" aria-hidden="true" />
