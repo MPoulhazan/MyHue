@@ -337,6 +337,12 @@ router.get('/api/camera/snapshot.jpg', async (req, res) => {
         res.status(e.status || 503).json({ error: e.message });
     }
 });
+router.post('/api/camera/power', async (req, res) => {
+    try { res.json(await camera.setManual(Boolean(req.body?.on))); homeFeed.invalidate(); } catch (e) { res.status(503).json({ error: e.message }); }
+});
+router.post('/api/camera/settings', async (req, res) => {
+    try { res.json(await camera.setAutoSleep(req.body?.autoSleep !== false)); homeFeed.invalidate(); } catch (e) { res.status(503).json({ error: e.message }); }
+});
 router.get('/api/camera/live.mp4', (req, res) => camera.pipeLive(req, res).catch((e) => res.headersSent ? res.end() : res.status(503).json({ error: e.message })));
 
 router.get('/api/cinema', (_req, res) => res.json(cinema.getStatus()));

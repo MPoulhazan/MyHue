@@ -3,6 +3,9 @@
 /** Une caméra muette depuis plus longtemps que ça est considérée débranchée. */
 export const OFFLINE_AFTER_MS = 12 * 60_000;
 
+/** « Regarder quand même » pendant que quelqu'un est là : réveillée ce temps-là, puis veille. */
+export const MANUAL_WAKE_MS = 10 * 60_000;
+
 /**
  * En ligne ? La caméra répond au « bonjour » Xiaomi (miIO) : on la croit branchée.
  * Un seul raté ne la fait pas disparaître (Wi-Fi capricieux) : il faut 2 contrôles ratés
@@ -22,13 +25,49 @@ export function onlineAfterCheck(prev, ok, now) {
 export const isPrivate = (anyoneHome) => anyoneHome === true;
 
 /**
+ * La caméra doit-elle être allumée (true) ou en veille (false) ? null : on ne touche à rien.
+ * - coupée à la main (holdOff) : en veille, jusqu'au prochain retour à la maison ;
+ * - réveillée à la main (wakeUntil dans le futur) : allumée ;
+ * - veille automatique : en veille quand quelqu'un est là, allumée maison vide ;
+ * - présence inconnue : on ne décide rien.
+ */
+export function wantedPower({ autoSleep = true, anyoneHome = null, holdOff = false, wakeUntil = null }, now = Date.now()) {
+    if (holdOff) return false;
+    if (wakeUntil && wakeUntil > now) return true;
+    if (!autoSleep || anyoneHome === null) return null;
+    return !anyoneHome;
+}
+
+/**
  * Pertinence du widget « Caméra » dans « Maintenant ».
- * Débranchée : rien du tout. Maison vide : une carte. Quelqu'un là : une pastille discrète.
+ * Débranchée : rien. Maison vide et allumée : une carte. Allumée pendant que quelqu'un est là :
+ * une carte aussi (on doit le voir). En veille : une pastille discrète.
  */
 export function cameraRelevance(view) {
     const state = (relevance, summary) => ({ id: 'camera', relevance, summary, until: null });
     if (!view?.enabled) return state('hidden', 'pas de caméra');
     if (!view.online) return state('hidden', 'débranchée');
-    if (view.private) return state('calm', 'en pause, vous êtes là');
+    const asleep = view.asleep === true;
+    if (view.private) {
+        if (asleep) return state('calm', 'en veille, vous êtes là');
+        if (view.canSleep) return state('now', 'allumée, vous êtes là');
+        return state('calm', 'en pause, vous êtes là');
+    }
+    if (asleep) return state('calm', 'coupée à la main');
     return state('now', 'veille sur l’appart');
+}
+
+const fold = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’']/g, ' ');
+
+/**
+ * Commande vocale : 'off' (« coupe la caméra »), 'on' (« rallume la caméra »), 'status'
+ * (« la caméra est allumée ? »), ou null.
+ */
+export function cameraCommand(text) {
+    const t = fold(text);
+    if (!/\bcamera\b/.test(t)) return null;
+    if (/\?|\best[- ]ce\b|\best (elle )?(allumee|eteinte|en veille|active)\b|\bon est filme/.test(t)) return 'status';
+    if (/\b(coupe|eteins|eteint|desactive|arrete|stop|en veille|endors|ferme)\b/.test(t)) return 'off';
+    if (/\b(rallume|allume|reveille|active|relance|remets?)\b/.test(t)) return 'on';
+    return null;
 }

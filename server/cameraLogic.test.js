@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { onlineAfterCheck, isPrivate, cameraRelevance, OFFLINE_AFTER_MS } from './cameraLogic.js';
+import { onlineAfterCheck, isPrivate, cameraRelevance, wantedPower, cameraCommand, OFFLINE_AFTER_MS } from './cameraLogic.js';
 
 test('onlineAfterCheck : une réponse = en ligne', () => {
     assert.deepEqual(onlineAfterCheck(null, true, 1000), { online: true, misses: 0, lastSeen: 1000 });
@@ -29,9 +29,45 @@ test('isPrivate : seulement si on sait que quelqu’un est là', () => {
     assert.equal(isPrivate(null), false);
 });
 
-test('cameraRelevance : débranchée = cachée, maison vide = carte, quelqu’un = pastille', () => {
+test('wantedPower : veille quand quelqu’un est là, allumée maison vide', () => {
+    assert.equal(wantedPower({ anyoneHome: true }), false);
+    assert.equal(wantedPower({ anyoneHome: false }), true);
+    assert.equal(wantedPower({ anyoneHome: null }), null);
+});
+
+test('wantedPower : réveillée à la main le temps prévu, puis veille', () => {
+    assert.equal(wantedPower({ anyoneHome: true, wakeUntil: 2000 }, 1000), true);
+    assert.equal(wantedPower({ anyoneHome: true, wakeUntil: 2000 }, 3000), false);
+});
+
+test('wantedPower : coupée à la main reste coupée, même maison vide', () => {
+    assert.equal(wantedPower({ anyoneHome: false, holdOff: true }), false);
+    assert.equal(wantedPower({ anyoneHome: false, holdOff: true, wakeUntil: 9e15 }), false);
+});
+
+test('wantedPower : veille automatique désactivée = on ne touche à rien', () => {
+    assert.equal(wantedPower({ autoSleep: false, anyoneHome: true }), null);
+});
+
+test('cameraRelevance : débranchée = cachée, maison vide = carte', () => {
     assert.equal(cameraRelevance(null).relevance, 'hidden');
     assert.equal(cameraRelevance({ enabled: true, online: false }).relevance, 'hidden');
-    assert.equal(cameraRelevance({ enabled: true, online: true, private: false }).relevance, 'now');
-    assert.equal(cameraRelevance({ enabled: true, online: true, private: true }).relevance, 'calm');
+    assert.equal(cameraRelevance({ enabled: true, online: true, private: false, asleep: false }).relevance, 'now');
+});
+
+test('cameraRelevance : quelqu’un là, en veille = pastille ; allumée = carte (on doit le voir)', () => {
+    assert.equal(cameraRelevance({ enabled: true, online: true, private: true, asleep: true, canSleep: true }).relevance, 'calm');
+    assert.equal(cameraRelevance({ enabled: true, online: true, private: true, asleep: false, canSleep: true }).relevance, 'now');
+    assert.equal(cameraRelevance({ enabled: true, online: true, private: true, asleep: null, canSleep: false }).relevance, 'calm');
+});
+
+test('cameraCommand', () => {
+    assert.equal(cameraCommand('Coupe la caméra'), 'off');
+    assert.equal(cameraCommand('éteins la camera du salon'), 'off');
+    assert.equal(cameraCommand('mets la caméra en veille'), 'off');
+    assert.equal(cameraCommand('rallume la caméra'), 'on');
+    assert.equal(cameraCommand('réveille la caméra'), 'on');
+    assert.equal(cameraCommand('la caméra est allumée ?'), 'status');
+    assert.equal(cameraCommand('est-ce que la caméra filme'), 'status');
+    assert.equal(cameraCommand('coupe la lumière'), null);
 });

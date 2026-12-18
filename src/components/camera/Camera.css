@@ -32,3 +32,17 @@
 @keyframes camera-rec { 50% { opacity: 0.35; } }
 @media (prefers-reduced-motion: reduce) { .camera-live-pill i { animation: none; } }
 .camera-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 12px; min-height: 0; }
+
+.camera-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.camera-settings { display: grid; gap: 14px; }
+.camera-switch { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.camera-switch span { display: grid; gap: 4px; }
+.camera-switch b { color: var(--h-text); font-size: 16px; }
+.camera-switch small { color: var(--h-muted); font-size: 13px; line-height: 1.4; }
+/* Même interrupteur que l'écran Météo (.wx-switch) */
+.camera-toggle { width: 52px; height: 32px; flex: none; border-radius: 999px; border: none; background: var(--h-line-2); padding: 4px; display: inline-flex; cursor: pointer; }
+.camera-toggle i { width: 24px; height: 24px; border-radius: 999px; background: var(--h-muted); transition: transform 0.2s, background 0.2s; }
+.camera-toggle.on { background: #2f3a1a; }
+.camera-toggle.on i { transform: translateX(20px); background: var(--h-accent); }
+.camera-toggle:disabled { opacity: 0.6; }
+.camera-facts { margin: 0; padding-left: 18px; display: grid; gap: 6px; color: var(--h-muted); font-size: 14px; line-height: 1.4; }

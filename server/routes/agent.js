@@ -23,6 +23,8 @@ import * as veillee from '../veillee.js';
 import { veilleeCommand } from '../veilleeLogic.js';
 import { fireplaceCommand, effectCommand, cinemaCommand } from '../fireplaceLogic.js';
 import * as cinema from '../cinema.js';
+import * as camera from '../camera.js';
+import { cameraCommand } from '../cameraLogic.js';
 import * as fireplace from '../fireplace.js';
 import * as noel from '../noel.js';
 import { isSantaQuestion } from '../noelLogic.js';
@@ -126,6 +128,13 @@ router.post('/api/agent', async (req, res) => {
         if (cinemaCmd) {
             const speech = await cinema.voiceAnswer(cinemaCmd).catch((e) => `Je n’ai pas pu régler la lumière : ${e.message}.`);
             return res.json({ message: speech, actions: [], actionResults: [], tier: 'local', intent: 'cinema' });
+        }
+
+        // Niveau 0 : « coupe la caméra », « rallume la caméra », « la caméra est allumée ? »
+        const cameraCmd = cameraCommand(message);
+        if (cameraCmd) {
+            const speech = await camera.voiceAnswer(cameraCmd).catch((e) => `Je n’ai pas pu régler la caméra : ${e.message}.`);
+            return res.json({ message: speech, actions: [], actionResults: [], tier: 'local', intent: 'camera' });
         }
 
         // Niveau 0 : « Lance la veillée », « fin de la veillée » (décembre)
