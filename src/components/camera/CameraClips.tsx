@@ -44,7 +44,7 @@ export function CameraClips({ canTest }: { canTest: boolean }) {
             ) : (
                 <ul className="camera-clip-list">
                     {clips.map((c) => (
-                        <li key={c.id}>
+                        <li key={c.id} className={playing === c.id ? 'open' : ''}>
                             {playing === c.id ? (
                                 <video src={`/api/camera/clips/${c.id}.mp4`} autoPlay controls playsInline />
                             ) : (
@@ -53,7 +53,7 @@ export function CameraClips({ canTest }: { canTest: boolean }) {
                                     <Icon name="play" size={22} strokeWidth={2.4} />
                                 </button>
                             )}
-                            <span className="camera-clip-meta"><b>{whenOf(c.at)}</b><small>{c.reason} · {c.seconds} s</small></span>
+                            <span className="camera-clip-meta"><b>{whenOf(c.at)}</b><small>{c.reason}</small></span>
                             <button type="button" className="round-btn" aria-label="Effacer ce clip" onClick={() => remove(c.id)}><Icon name="trash" size={18} strokeWidth={2} /></button>
                         </li>
                     ))}
