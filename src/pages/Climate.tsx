@@ -108,10 +108,17 @@ export function Climate() {
                                             <button type="button" className={s.did === chartSensor.did ? 'active' : ''}
                                                 aria-pressed={s.did === chartSensor.did} onClick={() => setChartDid(s.did)}>
                                                 <span>{s.name}{s.room && s.room !== s.name ? <span className="muted"> · {s.room}</span> : null}</span>
-                                                <span>
-                                                    <strong className="mono">{fmt(s.props.temperature)}°</strong>
-                                                    {s.props.humidity != null && <span className="muted"> · {fmt(s.props.humidity, 0)} %</span>}
-                                                </span>
+                                                {s.role === 'outdoor' && home.weather && home.weather.source !== 'balcon' ? (
+                                                    // Sonde écartée (au soleil, collée au mur ou muette) : la vraie valeur dehors est la météo
+                                                    <span className="muted" title={`La sonde indique ${fmt(s.props.temperature)}°, trop loin de la météo : elle est ignorée.`}>
+                                                        écartée · dehors <strong className="mono">{fmt(home.weather.temperature)}°</strong>
+                                                    </span>
+                                                ) : (
+                                                    <span>
+                                                        <strong className="mono">{fmt(s.props.temperature)}°</strong>
+                                                        {s.props.humidity != null && <span className="muted"> · {fmt(s.props.humidity, 0)} %</span>}
+                                                    </span>
+                                                )}
                                             </button>
                                         </li>
                                     ))}

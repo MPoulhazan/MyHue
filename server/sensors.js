@@ -7,7 +7,7 @@ import * as sensorRegistry from './sensorRegistry.js';
 import * as sensorPause from './sensorPause.js';
 import * as haService from './haService.js';
 import { roleOf } from './sensorRoles.js';
-import { localOutdoor } from './outdoorLogic.js';
+import { outdoorReading } from './outdoorLogic.js';
 import * as journal from './journal.js';
 import { isStaleThermo } from './sensorSilence.js';
 
@@ -181,25 +181,17 @@ export const getSensorHistory = async (nameOrIeee, hours = 24) => {
 // --- Météo extérieure (cache 10 min) ---
 
 let weatherCache = { at: 0, value: null };
+/** Une seule température dehors pour toute l'app : voir outdoorReading (outdoorLogic.js). */
 export const getOutdoorWeather = async () => {
-    if (!haService.isConfigured()) return null;
-    if (Date.now() - weatherCache.at >= 10 * 60 * 1000) {
+    if (haService.isConfigured() && Date.now() - weatherCache.at >= 10 * 60 * 1000) {
         try {
             weatherCache = { at: Date.now(), value: await haService.getWeather() };
         } catch (err) {
+            weatherCache.at = Date.now();
             console.warn('[Sensors] Météo HA indisponible:', err.message);
         }
     }
-    const weather = weatherCache.value;
-    if (!weather) return weather;
-    // Sonde du balcon fraîche et plausible : elle remplace la météo pour la température et l'humidité
-    const local = localOutdoor(await getSensors(), typeof weather.temperature === 'number' ? weather.temperature : null);
-    if (!local) return { ...weather, source: 'météo' };
-    return {
-        ...weather,
-        temperature: local.temperature,
-        humidity: local.humidity ?? weather.humidity,
-        forecastTemperature: weather.temperature,
-        source: 'balcon',
-    };
+    const { getForecast } = await import('./weather.js');
+    const model = await getForecast().then((f) => f.current).catch(() => null);
+    return outdoorReading({ model, ha: weatherCache.value, sensors: await getSensors().catch(() => []) });
 };

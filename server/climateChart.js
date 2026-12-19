@@ -101,17 +101,23 @@ export const nightsBetween = (days, from, to) => {
  * Assemble la réponse : mesures de la pièce, dehors à l'heure, consigne et nuits.
  * `withSetpoint` : seulement pour le capteur qui pilote le chauffage.
  */
-export const buildChart = ({ points, forecast, withSetpoint, setpoints = history, now = Date.now(), hours = 24 }) => {
+export const buildChart = ({ points, forecast, withSetpoint, setpoints = history, now = Date.now(), hours = 24, outdoorNow = null }) => {
     const from = now - hours * HOUR;
+    // Les heures d'Open-Meteo, puis la valeur du moment (la même qu'à l'accueil et sur l'écran Météo)
+    const outdoor = (forecast?.hours || [])
+        .filter((h) => h.ts >= from - HOUR && h.ts <= (outdoorNow != null ? now : now + HOUR) && h.temp != null)
+        .map((h) => ({ ts: h.ts, temperature: h.temp }));
+    if (outdoorNow != null) {
+        if (outdoor.length && outdoor[outdoor.length - 1].ts === now) outdoor.pop();
+        outdoor.push({ ts: now, temperature: outdoorNow });
+    }
     return {
         from,
         to: now,
         points: points
             .filter((p) => p.temperature != null && p.ts >= from)
             .map((p) => ({ ts: p.ts, temperature: p.temperature, humidity: p.humidity ?? null })),
-        outdoor: (forecast?.hours || [])
-            .filter((h) => h.ts >= from - HOUR && h.ts <= now + HOUR && h.temp != null)
-            .map((h) => ({ ts: h.ts, temperature: h.temp })),
+        outdoor,
         setpoint: withSetpoint ? setpointSteps(setpoints, from, now) : null,
         nights: forecast?.days ? nightsBetween(forecast.days, from, now) : [],
     };

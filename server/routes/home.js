@@ -1270,15 +1270,16 @@ router.get('/api/zigbee/history/:deviceId', async (req, res) => {
 // Graphique « Dernières 24 h » de l'écran Climat
 router.get('/api/climate/chart/:deviceId', async (req, res) => {
     const did = decodeURIComponent(req.params.deviceId);
-    const [history, forecast, sensors] = await Promise.all([
+    const [history, forecast, sensors, weather] = await Promise.all([
         getSensorHistory(did, 24),
         getForecast().catch(() => null),
         getSensors().catch(() => []),
+        getOutdoorWeather().catch(() => null),
     ]);
     const { sensorDid } = thermostat.getStatus().config;
     const room = sensors.find((s) => s.did === sensorDid && s.props.temperature != null)
         || indoorClimate(sensors)[0];
-    res.json(climateChart.buildChart({ points: history.points || [], forecast, withSetpoint: room?.did === did }));
+    res.json(climateChart.buildChart({ points: history.points || [], forecast, withSetpoint: room?.did === did, outdoorNow: weather?.temperature ?? null }));
 });
 
 router.post('/api/zigbee/install-code', async (req, res) => {

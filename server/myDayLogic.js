@@ -56,10 +56,12 @@ export const dayItems = (f) => {
     return { items: items.slice(0, MAX_THINGS), rainAt };
 };
 
+/** La salutation de toute l'app (même règle que greeting dans src/components/home/cards.tsx). */
+export const greetingFor = (h) => (h >= 23 || h < 5 ? 'Bonne nuit' : h < 12 ? 'Bon matin' : h < 18 ? 'Bon après-midi' : 'Bonsoir');
+
 /** Bonjour selon l'heure, puis le nombre de choses et la température. */
 export const headline = (w, items, now = Date.now(), tz = 'America/Toronto') => {
-    const h = hourOf(now, tz);
-    const greeting = h < 11 ? 'Bon matin' : h < 17 ? 'Bon après-midi' : 'Bonsoir';
+    const greeting = greetingFor(hourOf(now, tz));
     const lead = items.length ? `${NUMBERS[items.length]} chose${items.length > 1 ? 's' : ''} à retenir aujourd’hui.` : 'Journée tranquille, rien à signaler.';
     const temp = w?.current ? ` ${deg(w.current.temp)} dehors, ressenti ${deg(w.current.feels)}.` : '';
     return { greeting, text: `${lead}${temp}` };

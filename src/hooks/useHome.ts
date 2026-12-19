@@ -120,9 +120,12 @@ export interface ServiceHealth {
     hint: string | null;
 }
 
+/** La température dehors de toute l'app (GET /api/weather) : balcon fiable, sinon Open-Meteo. */
 export interface Weather {
     condition: string;
     temperature: number | null;
+    humidity?: number | null;
+    source?: 'balcon' | 'météo';
 }
 
 export interface Period {

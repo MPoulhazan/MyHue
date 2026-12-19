@@ -6,6 +6,7 @@ import { youtubeApi, type DeviceLogin, type YouTubeAccount, type YouTubePlaylist
 import { musicApi, type Mood, type MusicHome, type PlayRequest, type Room, type Suggestion } from '../services/musicApi';
 import { Icon, type IconName } from '../components/Icon';
 import { Equalizer } from '../components/shell/MiniPlayer';
+import { greeting } from '../components/home/cards';
 import './Dashboard.css';
 import '../components/music/tones.css';
 import './Music.css';
@@ -26,13 +27,6 @@ const MOOD_LOOK: Record<string, { icon: IconName; tone: string }> = {
 const RADIO_TONES = ['amber', 'sky', 'lime', 'peach', 'lilac', 'mint', 'night', 'amber'];
 
 const DAYS = ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'];
-const greeting = (d: Date) => {
-    const h = d.getHours();
-    if (h < 5) return 'Bonne nuit';
-    if (h < 12) return 'Bon matin';
-    if (h < 18) return 'Bon après-midi';
-    return 'Bonsoir';
-};
 const sinceText = (t: number) => {
     const min = Math.round((Date.now() - t) / 60_000);
     if (min < 60) return `il y a ${Math.max(1, min)} min`;

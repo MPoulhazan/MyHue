@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { dayItems, headline, pickOuting, personalSpeech, isDayQuestion } from './myDayLogic.js';
+import { dayItems, headline, greetingFor, pickOuting, personalSpeech, isDayQuestion } from './myDayLogic.js';
 
 const TZ = 'America/Toronto';
 const dayOf = (ts) => new Date(ts).toLocaleDateString('en-CA', { timeZone: TZ });
@@ -108,4 +108,9 @@ test('questions du soir de sortie', () => {
     assert.equal(isDayQuestion('À quelle heure on part ?'), true);
     assert.equal(isDayQuestion('C’est quoi ce soir ?'), true);
     assert.equal(isDayQuestion('à quelle heure il pleut'), false);
+});
+
+test('salutation : la même règle partout', () => {
+    assert.deepEqual([3, 7, 11, 12, 17, 18, 22, 23].map(greetingFor),
+        ['Bonne nuit', 'Bon matin', 'Bon matin', 'Bon après-midi', 'Bon après-midi', 'Bonsoir', 'Bonsoir', 'Bonne nuit']);
 });

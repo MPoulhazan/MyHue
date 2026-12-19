@@ -59,3 +59,10 @@ test('buildChart: fenêtre de 24 h, dehors, consigne seulement si demandé', () 
     const d = buildChart({ points, forecast, withSetpoint: true, setpoints: [{ ts: 0, target: 21 }], now });
     assert.deepEqual(d.setpoint, [{ from: 76 * H, to: now, target: 21 }]);
 });
+
+test('buildChart: la bande dehors finit sur la valeur du moment partagée', () => {
+    const now = 100 * H + 30 * 60_000;
+    const forecast = { hours: [{ ts: 90 * H, temp: -2 }, { ts: 100 * H, temp: -2.1 }, { ts: 101 * H, temp: -2.4 }], days: [] };
+    const c = buildChart({ points: [], forecast, withSetpoint: false, now, outdoorNow: -2.2 });
+    assert.deepEqual(c.outdoor, [{ ts: 90 * H, temperature: -2 }, { ts: 100 * H, temperature: -2.1 }, { ts: now, temperature: -2.2 }]);
+});

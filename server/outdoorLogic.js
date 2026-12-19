@@ -29,6 +29,42 @@ export const localOutdoor = (sensors, forecastTemp = null, now = Date.now()) => 
     return { temperature: round1(t), humidity: s.props.humidity != null ? Math.round(s.props.humidity) : null, ts, name: s.name, did: s.did };
 };
 
+/** Code météo WMO d'Open-Meteo → condition au format Home Assistant (icônes de l'accueil). */
+export const conditionFromCode = (code, isDay = true) => {
+    if (code == null) return null;
+    if (code <= 1) return isDay ? 'sunny' : 'clear-night';
+    if (code === 2) return 'partlycloudy';
+    if (code === 3) return 'cloudy';
+    if (code === 45 || code === 48) return 'fog';
+    if ((code >= 71 && code <= 77) || code === 85 || code === 86) return 'snowy';
+    if (code >= 95) return 'lightning-rainy';
+    if (code >= 51) return code >= 65 && code < 70 ? 'pouring' : 'rainy';
+    return 'cloudy';
+};
+
+/**
+ * La température dehors affichée partout (accueil, cuisine, graphe, écran Météo) :
+ * la sonde du balcon si elle est fiable, sinon Open-Meteo. La condition et le vent
+ * viennent de Home Assistant s'il répond, sinon du code météo d'Open-Meteo.
+ * @param model forecast.current d'Open-Meteo (null si indisponible)
+ * @param ha météo HA { condition, temperature, humidity, windSpeed, unit } ou null
+ */
+export const outdoorReading = ({ model = null, ha = null, sensors = [], now = Date.now() }) => {
+    const refTemp = typeof model?.temperature_2m === 'number' ? model.temperature_2m : (typeof ha?.temperature === 'number' ? ha.temperature : null);
+    if (refTemp == null) return null;
+    const refHum = model?.relative_humidity_2m ?? ha?.humidity ?? null;
+    const local = localOutdoor(sensors, refTemp, now);
+    return {
+        condition: ha?.condition || conditionFromCode(model?.weather_code, model ? Boolean(model.is_day) : true) || 'cloudy',
+        temperature: round1(local ? local.temperature : refTemp),
+        humidity: local?.humidity ?? (refHum != null ? Math.round(refHum) : null),
+        windSpeed: ha?.windSpeed ?? model?.wind_speed_10m ?? null,
+        unit: '°C',
+        forecastTemperature: round1(refTemp),
+        source: local ? 'balcon' : 'météo',
+    };
+};
+
 // --- Aérer gratuitement (saison chaude) ---
 
 /**

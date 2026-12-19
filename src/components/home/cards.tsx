@@ -24,11 +24,13 @@ export function useClock() {
     return d;
 }
 
+/** La salutation de toute l'app (même règle que greetingFor dans server/myDayLogic.js). */
 export const greeting = (d: Date) => {
     const h = d.getHours();
     if (h >= 23 || h < 5) return 'Bonne nuit';
-    if (h >= 18) return 'Bonsoir';
-    return 'Bonjour';
+    if (h < 12) return 'Bon matin';
+    if (h < 18) return 'Bon après-midi';
+    return 'Bonsoir';
 };
 
 /** Ligne à la place des pièces tant que le pont Hue n'a pas donné ses lampes. */
