@@ -1,0 +1,107 @@
+/* Écran Dehors, face Nuit — maquette « Dehors Nuit » du 2026-12-19 */
+
+.night-layout { display: grid; grid-template-columns: 290px minmax(0, 1fr) 320px; gap: 18px; align-items: start; }
+.night-center, .night-side { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.night-card { background: var(--h-surface); border-radius: 22px; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; }
+.night-card h2 { margin: 0; font-size: 18px; }
+.night-card h2 .muted { font-size: 13px; font-weight: 500; }
+.night-label { font-size: 12px; font-weight: 700; color: var(--h-muted); }
+
+/* Lune */
+.nm-moonpanel { background: #121722; border: 1px solid var(--h-cool-dim); align-items: center; gap: 12px; padding: 20px 16px; }
+.night-moon-text { display: flex; flex-direction: column; align-items: center; gap: 3px; text-align: center; }
+.night-moon-text strong { font-size: 22px; }
+.night-moon-text .muted { font-size: 14px; }
+.night-full { font-size: 14px; color: var(--h-light-text); }
+.night-phases { width: 100%; display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.night-phases ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); row-gap: 6px; }
+.night-phases li { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 4px 0; border-radius: 10px; }
+.night-phases li span { font-size: 11px; color: var(--h-muted); white-space: nowrap; }
+.night-phases li.tonight { background: var(--h-cool-dim); }
+.night-phases li.tonight span { color: var(--h-cool-text); font-weight: 700; }
+.night-phases li.full { background: #3a2f14; }
+.night-phases li.full span { color: var(--h-light-text); font-weight: 700; }
+
+/* Verdict */
+.night-verdict strong { font-size: 23px; line-height: 1.25; }
+.night-verdict p { margin: 0; font-size: 14px; line-height: 1.45; }
+.night-badge { align-self: flex-start; font-size: 12px; font-weight: 800; letter-spacing: 0.02em; color: #141513; background: var(--h-cool-text); border-radius: 999px; padding: 4px 10px; }
+.night-verdict.tone-fair .night-badge { background: #6f8fb8; }
+.night-verdict.tone-bad .night-badge { background: var(--h-line); color: var(--h-text); }
+.night-verdict.tone-aurora { background: #10261c; }
+.night-verdict.tone-aurora .night-badge { background: #7dffb0; }
+
+/* Nuit heure par heure */
+.night-grid { display: grid; column-gap: 3px; }
+.night-col { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; }
+.night-mark { height: 16px; line-height: 16px; padding: 0 4px; border-radius: 6px; font-size: 10px; font-weight: 800; white-space: nowrap; color: #141513; }
+.night-mark.m-iss { background: var(--h-accent); }
+.night-mark.m-moon { background: var(--h-light-text); }
+.night-mark.m-go { background: var(--h-cool-text); }
+.night-q { width: 100%; height: 96px; border-radius: 8px; background: var(--h-line); }
+.night-q.q-good { background: var(--h-cool); }
+.night-q.q-fair { background: #3b5580; }
+.night-q.q-day { background: #2a2418; }
+.night-moonline { width: 100%; height: 6px; border-radius: 3px; background: #262922; }
+.night-moonline.up { background: var(--h-light-text); }
+.night-cloud { font-size: 11px; color: var(--h-muted); }
+.night-h { font-size: 12px; }
+.night-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12px; color: var(--h-muted); }
+.night-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.night-legend i { width: 12px; height: 12px; border-radius: 3px; background: var(--h-line); }
+.night-legend i.q-good { background: var(--h-cool); }
+.night-legend i.q-fair { background: #3b5580; }
+.night-legend i.moon { width: 14px; height: 6px; background: var(--h-light-text); }
+.night-sun { margin-left: auto; }
+
+/* Boussole */
+.night-compass-body { display: flex; gap: 12px; align-items: center; }
+.night-compass svg { flex: none; width: 150px; height: 150px; }
+.night-compass svg .ring { fill: #121722; stroke: var(--h-line); }
+.night-compass svg .ring.dash { fill: none; stroke: var(--h-cool-dim); stroke-dasharray: 3 4; }
+.night-compass svg text { fill: var(--h-muted); font-size: 12px; font-family: Manrope, system-ui, sans-serif; }
+.night-compass svg .moon { fill: var(--h-light-text); }
+.night-compass svg .planet { fill: var(--h-light); }
+.night-compass svg .iss { fill: none; stroke: var(--h-accent); stroke-width: 2; stroke-dasharray: 5 4; }
+.night-compass ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; font-size: 13px; min-width: 0; }
+.night-compass li { display: flex; gap: 8px; align-items: baseline; }
+.night-compass li i { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--h-light); transform: translateY(1px); }
+.night-compass li i.moon { background: var(--h-light-text); }
+.night-compass li i.iss { border-radius: 2px; background: var(--h-accent); }
+.night-compass-hint { font-size: 12px; }
+
+/* À venir */
+.night-events ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.night-events li { display: flex; gap: 12px; align-items: center; background: #262922; border-radius: 14px; padding: 8px 10px; }
+.night-date { flex: none; width: 44px; display: flex; flex-direction: column; align-items: center; line-height: 1.1; }
+.night-date b { font-size: 20px; }
+.night-date span { font-size: 10px; color: var(--h-muted); font-weight: 700; }
+.night-events li > span:last-child { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.night-events strong { font-size: 15px; }
+.night-lvl { align-self: flex-start; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--h-line); color: var(--h-text); }
+.night-lvl.l-excellent, .night-lvl.l-good { background: var(--h-ok-bg, #2f3a1a); color: var(--h-ok-text, #e3f7b5); }
+.night-lvl.l-moon { background: #3a2f14; color: var(--h-light-text); }
+
+/* Aurores */
+.night-aurora-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.night-aurora-head .muted { font-size: 12px; }
+.night-aurora.alert { background: #10261c; }
+.night-kp { position: relative; height: 54px; display: flex; align-items: flex-end; gap: 2px; border-bottom: 1px solid var(--h-line); }
+.night-kp i { flex: 1; min-width: 2px; border-radius: 2px 2px 0 0; background: #3b5580; }
+.night-kp i.warm { background: var(--h-light); }
+.night-kp i.hot { background: #7dffb0; }
+.night-kp-line { position: absolute; left: 0; right: 0; border-top: 1px dashed #7dffb0; opacity: 0.8; }
+.night-aurora > .muted { font-size: 13px; }
+
+/* Tablette en portrait et téléphone */
+@media (max-width: 1100px) {
+    .night-layout { grid-template-columns: 260px minmax(0, 1fr); }
+    .night-side { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+}
+@media (max-width: 700px) {
+    .night-layout { display: flex; flex-direction: column; align-items: stretch; }
+    .night-side { display: flex; }
+    .night-q { height: 70px; }
+    .night-verdict strong { font-size: 20px; }
+    .night-sun { margin-left: 0; }
+}

@@ -5,7 +5,7 @@ import { createSharedPoll } from '../../hooks/sharedPoll';
 export type Level = 'excellent' | 'good' | 'fair' | 'poor' | 'bad' | 'moon';
 export interface SkyHour { ts: number; sky: 'day' | 'twilight' | 'night'; cloud: number | null; moonUp: boolean; score: number }
 export interface SkyEvent { type: 'shower' | 'eclipse' | 'fullmoon'; ts: number; title: string; level: Level; label: string; night?: string; zhr?: number }
-export interface Planet { id: string; name: string; mag: number; from: number | null; bestTs: number; alt: number; dir: string }
+export interface Planet { id: string; name: string; mag: number; from: number | null; bestTs: number; alt: number; az?: number; dir: string }
 export interface Aurora {
     level: 'alert' | 'cloudy' | 'watch' | 'calm';
     label: string;
@@ -14,7 +14,10 @@ export interface Aurora {
     window: { from: number; to: number } | null;
     series: { ts: number; kp: number }[];
 }
-export interface IssPass { start: number; end: number; durationMin: number; maxEl: number; peakTs: number; from: string; to: string; brightness: string }
+export interface IssPass { start: number; end: number; durationMin: number; maxEl: number; peakTs: number; from: string; to: string; brightness: string; fromAz?: number; toAz?: number; peakAz?: number }
+export interface MoonPhaseDay { ts: number; phase: number; fraction: number; waxing: boolean; name: string }
+export interface SkyBody { id: string; name: string; kind: 'moon' | 'planet'; mag?: number; az: number; alt: number }
+export interface NightVerdict { badge: string; tone: 'good' | 'fair' | 'bad' | 'aurora'; title: string; detail: string }
 export interface Sky {
     updatedAt: number;
     moon: {
@@ -28,6 +31,10 @@ export interface Sky {
     events: SkyEvent[];
     iss: IssPass[] | null;
     highlight: { kind: 'aurora' | 'eclipse' | 'iss' | 'shower' | 'planet' | 'moon'; title: string; text: string };
+    /** Face Nuit de l'écran Dehors (1.116.0) */
+    phases?: MoonPhaseDay[];
+    positions?: { ts: number; bodies: SkyBody[] };
+    verdict?: NightVerdict;
 }
 
 // Une seule lecture partagée par la carte, la page Météo et le registre des widgets

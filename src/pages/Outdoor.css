@@ -5,6 +5,7 @@
 .out-seg { margin-left: auto; display: flex; padding: 4px; border-radius: 999px; background: var(--h-surface); }
 .out-seg a { min-height: 40px; line-height: 40px; padding: 0 22px; border-radius: 999px; color: var(--h-text); font-weight: 700; font-size: 15px; text-decoration: none; }
 .out-seg a.active { background: var(--h-accent); color: var(--h-on-accent); }
+.out-seg.is-night a.active { background: var(--h-cool-text); color: #141513; }
 
 .out-layout { display: grid; grid-template-columns: minmax(0, 1fr) 352px; gap: 18px; align-items: start; }
 .out-main, .out-side { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
@@ -105,7 +106,7 @@
 .out-tile.warn strong { color: var(--h-light-text); }
 
 .out-sheet { width: min(640px, 100%); display: flex; flex-direction: column; gap: 14px; }
-.out-night-foot { margin-top: 12px; }
+.out-night-foot { margin-top: 12px; font-size: 13px; }
 .out-night-foot a { color: var(--h-accent); }
 
 /* Téléphone et tablette en portrait : une seule colonne */

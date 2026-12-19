@@ -1,10 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
 import { AnimatePresence } from 'framer-motion';
-import { Link, NavLink } from 'react-router-dom';
+import { NavLink } from 'react-router-dom';
 import { Icon, type IconName } from '../components/Icon';
-import { SkyBanner } from '../components/sky/SkyBanner';
-import { useSky } from '../components/sky/sky';
 import { OutfitScene, dogTip } from '../components/weather/OutfitScene';
 import {
     AiringBody, BalconyTile, BarometerSheet, SunTile, WxSheet, dec, windowText,
@@ -67,8 +65,14 @@ const weekendLine = (days: TlDay[]) => {
 
 // ── En-tête commun Jour / Nuit ───────────────────────────────────────────────
 
-function OutdoorHeader({ updatedAt, alert }: { updatedAt?: number; alert?: string | null }) {
-    const today = new Date().toLocaleDateString('fr-CA', { weekday: 'long', day: 'numeric', month: 'long' });
+export function OutdoorHeader({ updatedAt, alert, night = false }: { updatedAt?: number; alert?: string | null; night?: boolean }) {
+    const now = new Date();
+    // La nuit d'avant 5 h appartient à la veille
+    const eve = new Date(now.getTime() - (now.getHours() < 5 ? 86_400_000 : 0));
+    const next = new Date(eve.getTime() + 86_400_000);
+    const today = night
+        ? `nuit du ${eve.getDate()} au ${next.getDate()} ${next.toLocaleDateString('fr-CA', { month: 'long' })}`
+        : now.toLocaleDateString('fr-CA', { weekday: 'long', day: 'numeric', month: 'long' });
     return (
         <header className="home-top out-top">
             <div className="home-hello">
@@ -76,7 +80,7 @@ function OutdoorHeader({ updatedAt, alert }: { updatedAt?: number; alert?: strin
                 <span className="muted">{today}{updatedAt ? <> · mis à jour {clock(updatedAt)}</> : null}</span>
             </div>
             {alert && <span className="wx-alert"><Icon name="alert" size={18} strokeWidth={2} />{alert}</span>}
-            <nav className="out-seg" aria-label="Jour ou nuit">
+            <nav className={`out-seg ${night ? 'is-night' : ''}`} aria-label="Jour ou nuit">
                 <NavLink to="/dehors" end>Jour</NavLink>
                 <NavLink to="/dehors/nuit">Nuit</NavLink>
             </nav>
@@ -341,18 +345,6 @@ export function Outdoor() {
                 )}
                 {sheet === 'outfit' && data && <OutfitSheet key="outfit" data={data} onClose={() => setSheet(null)} />}
             </AnimatePresence>
-        </div>
-    );
-}
-
-/** Écran Dehors, face Nuit : le bandeau du ciel en attendant sa refonte. */
-export function OutdoorNight() {
-    const sky = useSky();
-    return (
-        <div className="home out-page">
-            <OutdoorHeader />
-            {sky ? <SkyBanner sky={sky} /> : <p className="muted">Chargement du ciel…</p>}
-            <p className="muted out-night-foot">Le reste de la météo est sur <Link to="/dehors">la face Jour</Link>.</p>
         </div>
     );
 }

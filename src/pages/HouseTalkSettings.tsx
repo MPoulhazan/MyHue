@@ -1,8 +1,6 @@
-import { AuroraSettings } from '../components/sky/SkyBanner';
-import { BriefingTile, DigestTile, SignalTile } from '../components/weather/HouseTalkTiles';
+import { AuroraSettings, BriefingTile, DigestTile, SignalTile } from '../components/weather/HouseTalkTiles';
 import './Dashboard.css';
 import './Settings.css';
-import '../components/sky/Sky.css';
 
 /** Réglages › Ce que la maison te dit : briefing, résumé de la semaine, lampe qui prévient, aurores. */
 export function HouseTalkSettings() {
