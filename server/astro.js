@@ -7,6 +7,7 @@ import axios from 'axios';
 import * as A from 'astronomy-engine';
 import { getForecast, getLocation } from './weather.js';
 import { getPasses } from './iss.js';
+import { nightVerdict, refTime } from './skyNightLogic.js';
 
 const HOUR = 3600_000;
 const DAY = 24 * HOUR;
@@ -213,10 +214,44 @@ function buildPlanets(hours, obs) {
         if (mag > 1.5) continue;
         out.push({
             id: p.id, name: p.name, mag: Math.round(mag * 10) / 10,
-            from, bestTs: best.ts, alt: Math.round(best.alt), dir: compass(best.az),
+            from, bestTs: best.ts, alt: Math.round(best.alt), az: Math.round(best.az), dir: compass(best.az),
         });
     }
     return out.sort((a, b) => a.mag - b.mag);
+}
+
+/** Les 14 prochaines nuits, lune vue à 22 h locale. */
+function buildPhases(start, count = 14) {
+    const out = [];
+    for (let i = 0; i < count; i++) {
+        const ts = start + i * DAY + 5 * HOUR; // 17 h + 5 h = 22 h
+        const d = new Date(ts);
+        const phase = A.MoonPhase(d);
+        out.push({
+            ts,
+            phase: Math.round(phase),
+            fraction: Math.round(A.Illumination(A.Body.Moon, d).phase_fraction * 100) / 100,
+            waxing: phase < 180,
+            name: phaseName(phase),
+        });
+    }
+    return out;
+}
+
+/** Où sont la lune et les planètes brillantes à l'instant ts (boussole). */
+function buildPositions(ts, obs) {
+    const d = new Date(ts);
+    const bodies = [];
+    const m = horizon(A.Body.Moon, d, obs);
+    bodies.push({ id: 'moon', name: 'Lune', kind: 'moon', az: Math.round(m.azimuth), alt: Math.round(m.altitude) });
+    for (const p of PLANETS) {
+        const pos = horizon(p.body, d, obs);
+        if (pos.altitude < 0) continue;
+        const mag = A.Illumination(p.body, d).mag;
+        if (mag > 1.5) continue;
+        bodies.push({ id: p.id, name: p.name, kind: 'planet', mag: Math.round(mag * 10) / 10, az: Math.round(pos.azimuth), alt: Math.round(pos.altitude) });
+    }
+    return { ts, bodies };
 }
 
 /** Lumière de la lune entre 1 h et 5 h du matin, la nuit qui commence au soir `eveningTs` (0 à 1). */
@@ -427,6 +462,9 @@ export async function getSky() {
         iss: iss ? iss.filter((p) => p.end > now).slice(0, 4) : null,
     };
     value.highlight = pickHighlight(value, now);
+    value.phases = buildPhases(start);
+    value.positions = buildPositions(refTime({ window, hours, now }), obs);
+    value.verdict = nightVerdict(value, now);
     skyCache = { at: now, value };
     return value;
 }

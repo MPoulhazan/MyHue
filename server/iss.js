@@ -44,6 +44,7 @@ export function findPasses(samples) {
                 start: first.ts, end: last.ts, durationMin: Math.max(1, Math.round((last.ts - first.ts) / 60_000)),
                 maxEl: Math.round(peak.el), peakTs: peak.ts,
                 from: dirName(first.az), to: dirName(last.az), brightness: brightness(peak.el),
+                fromAz: Math.round(first.az), toAz: Math.round(last.az), peakAz: Math.round(peak.az),
             });
         }
         cur = null;
