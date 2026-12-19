@@ -17,7 +17,8 @@ import { getSensors, getSensorHistory, getOutdoorWeather } from '../sensors.js';
 import { indoorClimate } from '../sensorRoles.js';
 import * as stove from '../stove.js';
 import * as outdoor from '../outdoor.js';
-import { getWeatherDetails, getForecast } from '../weather.js';
+import { getWeatherDetails, getForecast, weatherOutings } from '../weather.js';
+import { buildTimeline } from '../weatherTimelineLogic.js';
 import * as climateChart from '../climateChart.js';
 import { getSky } from '../astro.js';
 import * as skyAlerts from '../skyAlerts.js';
@@ -1393,6 +1394,18 @@ router.get('/api/weather/details', async (_req, res) => {
         res.json({ ...details, balcony });
     } catch (err) {
         console.warn('[Météo] Détails indisponibles:', err.message);
+        res.status(503).json({ error: 'Météo indisponible' });
+    }
+});
+
+// Frise de l'écran Dehors et du ruban de l'accueil : phrase-réponse, 2 h au quart d'heure, 24 h, 7 jours
+router.get('/api/weather/timeline', async (req, res) => {
+    try {
+        const [forecast, current] = await Promise.all([getForecast(), getOutdoorWeather().catch(() => null)]);
+        const hoursCount = Math.min(Math.max(Number(req.query.hours) || 24, 6), 36);
+        res.json(buildTimeline({ forecast, current, outings: weatherOutings(), hoursCount }));
+    } catch (err) {
+        console.warn('[Météo] Frise indisponible:', err.message);
         res.status(503).json({ error: 'Météo indisponible' });
     }
 });

@@ -13,6 +13,7 @@ import { localOutdoor } from './outdoorLogic.js';
 const HOUR = 3600 * 1000;
 // Heures de sortie (aller, retour) : WEATHER_OUTINGS=8,17
 const OUTINGS = (process.env.WEATHER_OUTINGS || '8,17').split(',').map(Number).slice(0, 2);
+export const weatherOutings = () => OUTINGS;
 
 // --- Position (Home Assistant) et prévision (cache 15 min) ---
 
@@ -36,6 +37,11 @@ const CURRENT = [
     'weather_code', 'wind_speed_10m', 'wind_gusts_10m', 'wind_direction_10m', 'pressure_msl', 'is_day',
 ];
 
+const DAILY = [
+    'sunrise', 'sunset', 'weather_code', 'temperature_2m_max', 'temperature_2m_min',
+    'precipitation_probability_max', 'precipitation_sum', 'snowfall_sum', 'wind_gusts_10m_max',
+];
+
 let forecastCache = { at: 0, value: null };
 export async function getForecast() {
     if (Date.now() - forecastCache.at < 15 * 60 * 1000 && forecastCache.value) return forecastCache.value;
@@ -47,14 +53,14 @@ export async function getForecast() {
             longitude: lon,
             hourly: HOURLY.join(','),
             current: CURRENT.join(','),
-            daily: 'sunrise,sunset',
-            // Pluie au quart d'heure pour « il va pleuvoir dans 30 min »
-            minutely_15: 'precipitation,precipitation_probability,weather_code',
-            forecast_minutely_15: 12,
+            daily: DAILY.join(','),
+            // Pluie au quart d'heure pour « il va pleuvoir dans 30 min » (6 h)
+            minutely_15: 'precipitation,precipitation_probability,snowfall,weather_code',
+            forecast_minutely_15: 24,
             timezone: 'auto',
             timeformat: 'unixtime',
             past_days: 1,
-            forecast_days: 3,
+            forecast_days: 8,
         },
     });
     const h = data.hourly;
@@ -78,14 +84,28 @@ export async function getForecast() {
     }));
     const q = data.minutely_15;
     const quarters = q
-        ? q.time.map((t, i) => ({ ts: t * 1000, precip: q.precipitation[i] ?? 0, prob: q.precipitation_probability?.[i] ?? 0, code: q.weather_code?.[i] ?? null }))
+        ? q.time.map((t, i) => ({ ts: t * 1000, precip: q.precipitation[i] ?? 0, prob: q.precipitation_probability?.[i] ?? 0, snow: q.snowfall?.[i] ?? 0, code: q.weather_code?.[i] ?? null }))
         : [];
     const value = {
         offsetSec: data.utc_offset_seconds,
         current: data.current,
         hours,
         quarters,
-        days: data.daily.time.map((t, i) => ({ ts: t * 1000, sunrise: data.daily.sunrise[i] * 1000, sunset: data.daily.sunset[i] * 1000 })),
+        days: data.daily.time.map((t, i) => {
+            const d = data.daily;
+            return {
+                ts: t * 1000,
+                sunrise: d.sunrise[i] * 1000,
+                sunset: d.sunset[i] * 1000,
+                code: d.weather_code?.[i] ?? null,
+                max: d.temperature_2m_max?.[i] ?? null,
+                min: d.temperature_2m_min?.[i] ?? null,
+                rainProb: d.precipitation_probability_max?.[i] ?? 0,
+                precip: d.precipitation_sum?.[i] ?? 0,
+                snow: d.snowfall_sum?.[i] ?? 0,
+                gust: d.wind_gusts_10m_max?.[i] ?? null,
+            };
+        }),
     };
     forecastCache = { at: Date.now(), value };
     return value;
