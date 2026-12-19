@@ -18,7 +18,7 @@ export function SkyCard() {
     const aurora = highlight.kind === 'aurora' && sky.aurora?.level === 'alert';
     const [level, word, dots] = QUALITY[night.quality.level];
     return (
-        <WidgetCard className={`sky-card ${aurora ? 'aurora' : ''}`} label="Ciel ce soir" title="Ciel ce soir" to="/climate/weather#ciel"
+        <WidgetCard className={`sky-card ${aurora ? 'aurora' : ''}`} label="Ciel ce soir" title="Ciel ce soir" to="/dehors/nuit"
             pills={aurora
                 ? <StatusPill level="info">Alerte aurore</StatusPill>
                 : (

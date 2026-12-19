@@ -158,7 +158,7 @@ export function ClimateCard({ home, onSchedule, compact = false }: { home: Retur
         <section className={`card climate ${compact ? 'compact' : ''}`} aria-label="Climat">
             <div className="card-head">
                 {compact ? (
-                    <Link to="/climate" className="climate-link">Climat · {room?.name ?? 'Salon'}<Icon name="chevron" size={16} strokeWidth={2.4} /></Link>
+                    <Link to="/climate" className="climate-link">Chauffage · {room?.name ?? 'Salon'}<Icon name="chevron" size={16} strokeWidth={2.4} /></Link>
                 ) : (
                     <span>Climat · {room?.name ?? 'Salon'}</span>
                 )}

@@ -128,3 +128,7 @@ button.item-row:hover { background: var(--h-surface-2); }
 .external-more { align-self: flex-start; min-height: 44px; }
 .item-row.rule.external.disabled .ext-tags { opacity: 0.6; }
 .rules-sub { margin: 12px 0 0; font-size: 22px; }
+
+/* Ce que la maison te dit */
+.talk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 16px; align-items: start; }
+@media (max-width: 600px) { .talk-grid { grid-template-columns: minmax(0, 1fr); } }

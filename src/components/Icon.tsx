@@ -7,7 +7,7 @@ export type IconName =
     | 'screen' | 'glass' | 'moon' | 'leave' | 'check' | 'close' | 'plus' | 'sun' | 'cloud' | 'menu' | 'battery'
     | 'chevron' | 'back' | 'alert'
     | 'play' | 'pause' | 'stop' | 'volume' | 'minus' | 'radio' | 'list'
-    | 'trash' | 'drop' | 'wifi' | 'refresh' | 'chat'
+    | 'trash' | 'drop' | 'snow' | 'wifi' | 'refresh' | 'chat'
     | 'mail' | 'bike' | 'metro' | 'city' | 'shield' | 'flame' | 'dice'
     | 'next' | 'prev' | 'shuffle' | 'search' | 'leaf' | 'target' | 'bolt' | 'bowl' | 'timer' | 'waves' | 'user' | 'heart' | 'car' | 'walk' | 'gift' | 'camera';
 
@@ -52,6 +52,7 @@ const PATHS: Record<IconName, string> = {
     list: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',
     trash: 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3',
     drop: 'M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z',
+    snow: 'M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7M9 3.5l3 2 3-2M9 20.5l3-2 3 2M4 10.5l2.6-.6-.9-2.8M20 13.5l-2.6.6.9 2.8M4 13.5l2.6.6-.9 2.8M20 10.5l-2.6-.6.9-2.8',
     wifi: 'M2 9a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M12 19.5h.01',
     refresh: 'M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7',
     chat: 'M4 5h16v11H10l-5 4v-4H4zM8 9.5h8M8 12.5h5',

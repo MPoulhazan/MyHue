@@ -26,14 +26,15 @@ const MAIN: Destination[] = [
     { to: '/', label: 'Maison', icon: 'home' },
     { to: '/journee', label: 'Ma journée', icon: 'user' },
     { to: '/lights', label: 'Lumières', icon: 'lights' },
-    { to: '/climate', label: 'Climat', icon: 'thermo' },
+    { to: '/climate', label: 'Chauffage', icon: 'thermo' },
+    { to: '/dehors', label: 'Dehors', icon: 'cloud' },
     { to: '/music', label: 'Musique', icon: 'music' },
 ];
 
 const SETTINGS: Destination = { to: '/settings', label: 'Réglages', icon: 'settings' };
 
 /** Écrans rangés sous Réglages. */
-const SETTINGS_PAGES = ['/sensors', '/speakers', '/rules', '/remote', '/wakeword', '/settings/cooper'];
+const SETTINGS_PAGES = ['/settings/maison-te-dit', '/sensors', '/speakers', '/rules', '/remote', '/wakeword', '/settings/cooper'];
 
 // Tablette murale : retour à l'accueil après ce délai sans toucher
 const IDLE_MS = 2 * 60_000;

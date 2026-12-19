@@ -102,7 +102,7 @@ export function Dashboard() {
                     </span>
                 </div>
                 {home.weather && (
-                    <Link to="/climate/weather" className="weather-pill">
+                    <Link to="/dehors" className="weather-pill">
                         <Icon name={weatherIcon(home.weather.condition)} size={18} />
                         Dehors <strong>{fmt(home.weather.temperature, 0)}°</strong>
                     </Link>

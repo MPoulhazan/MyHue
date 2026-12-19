@@ -8,7 +8,8 @@ import { Dashboard } from './pages/Dashboard';
 import { KitchenShell } from './pages/Kitchen';
 import { Lights } from './pages/Lights';
 import { Climate } from './pages/Climate';
-import { Weather } from './pages/Weather';
+import { Outdoor, OutdoorNight } from './pages/Outdoor';
+import { HouseTalkSettings } from './pages/HouseTalkSettings';
 import { Settings } from './pages/Settings';
 import { WidgetSettings } from './pages/WidgetSettings';
 import { CooperSettings } from './pages/CooperSettings';
@@ -38,12 +39,15 @@ function App() {
                     <Route path="/lights" element={<Lights />} />
                     <Route path="/maison" element={<Suspense fallback={null}><House3D /></Suspense>} />
                     <Route path="/climate" element={<Climate />} />
-                    <Route path="/climate/weather" element={<Weather />} />
+                    <Route path="/dehors" element={<Outdoor />} />
+                    <Route path="/dehors/nuit" element={<OutdoorNight />} />
+                    <Route path="/climate/weather" element={<Navigate to="/dehors" replace />} />
                     <Route path="/music" element={<Music />} />
                     <Route path="/agent" element={<Navigate to="/" replace />} />
                     <Route path="/settings" element={<Settings />} />
                     <Route path="/settings/widgets" element={<WidgetSettings />} />
                     <Route path="/settings/cooper" element={<CooperSettings />} />
+                    <Route path="/settings/maison-te-dit" element={<HouseTalkSettings />} />
                     <Route path="/sensors" element={<Sensors />} />
                     <Route path="/speakers" element={<Speakers />} />
                     <Route path="/rules" element={<Rules />} />

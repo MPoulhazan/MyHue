@@ -138,13 +138,12 @@ function AheadColumn({ sky }: { sky: Sky }) {
                     </div>
                 </div>
             )}
-            <AuroraSettings />
         </div>
     );
 }
 
-/** Réglages des alertes aurores (message Telegram, lampe qui respire en vert). */
-function AuroraSettings() {
+/** Réglages des alertes aurores (message Telegram, lampe qui respire en vert) : Réglages › Ce que la maison te dit. */
+export function AuroraSettings() {
     const [s, setS] = useState<{ auroraAlerts: boolean; auroraLamp: boolean } | null>(null);
     useEffect(() => {
         axios.get('/api/sky/alerts').then(({ data }) => setS(data)).catch(() => {});

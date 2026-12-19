@@ -60,7 +60,7 @@ function Choices({ label, options, value, disabled, onPick }: {
     );
 }
 
-/** Écran Climat : la carte du thermostat, les températures de la maison et les réglages fins. */
+/** Écran Chauffage (ex-Climat) : la carte du thermostat, les températures de la maison et les réglages fins. */
 export function Climate() {
     const home = useHomeData();
     const [schedule, setSchedule] = useState(false);
@@ -78,10 +78,10 @@ export function Climate() {
     return (
         <div className="home">
             <header className="home-top">
-                <div className="home-hello"><h1>Climat</h1></div>
-                <Link to="/climate/weather" className="weather-pill">
+                <div className="home-hello"><h1>Chauffage</h1></div>
+                <Link to="/dehors" className="weather-pill">
                     <Icon name="cloud" size={18} />
-                    Météo, baromètre et tenue du jour
+                    Météo et tenue : écran Dehors
                     <Icon name="chevron" size={18} strokeWidth={2.2} />
                 </Link>
             </header>
