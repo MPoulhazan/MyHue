@@ -54,39 +54,96 @@ const saveState = (state) => {
 let currentState = loadState();
 
 // --- Broadlink device communication ---
+// Le routeur peut lui donner une autre adresse (bail DHCP) : on le reconnaît par son adresse
+// matérielle (MAC), retenue au premier contact, et on le recherche toutes les 10 min.
+// Sans réponse depuis 25 min, il est « déconnecté » : l'infrarouge part en UDP sans accusé,
+// MyHue croirait sinon envoyer des consignes qui se perdent.
 
-export const discover = async () => {
-    try {
-        const BroadlinkJS = (await import('kiwicam-broadlinkjs-rm')).default;
-        broadlink = new BroadlinkJS();
+const ID_FILE = dataFile('broadlink.json');
+const RECHECK_MS = 10 * 60_000;
+const LOST_AFTER_MS = 25 * 60_000;
+const DISCOVERY_MS = 10_000;
 
-        return new Promise((resolve, reject) => {
-            const timeout = setTimeout(() => {
-                reject(new Error('Broadlink discovery timed out (10s)'));
-            }, 10000);
+let knownMac = null;
+try {
+    if (fs.existsSync(ID_FILE)) knownMac = JSON.parse(fs.readFileSync(ID_FILE, 'utf-8')).mac || null;
+} catch { /* rien de retenu */ }
 
-            broadlink.on('deviceReady', (dev) => {
-                const ip = process.env.BROADLINK_IP;
-                // If IP is specified, only accept that device
-                if (ip && dev.host?.address !== ip) {
-                    return; // Skip, wait for the right one
-                }
-                clearTimeout(timeout);
-                device = dev;
+let lastSeenAt = 0;
+let candidates = []; // appareils vus pendant la découverte en cours
+let waiting = null; // { resolve, timer }
+let recheckTimer = null;
 
-                console.log(`🔌 Broadlink RM4 Mini discovered at ${dev.host?.address}`);
-                resolve(dev);
-            });
+const macOf = (dev) => (Buffer.isBuffer(dev.mac) ? Buffer.from(dev.mac).reverse().toString('hex') : String(dev.mac || ''));
+// La lib garde ses appareils par MAC dans l'ordre du paquet : c'est cette clé qu'on retient
+const keyOf = (dev) => Object.entries(broadlink?.devices || {}).find(([, d]) => d === dev)?.[0] || macOf(dev);
 
-            broadlink.discover();
-        });
-    } catch (err) {
-        console.error('❌ Broadlink discovery failed:', err.message);
-        throw err;
+const wanted = (dev) => {
+    if (knownMac) return keyOf(dev) === knownMac;
+    const ip = process.env.BROADLINK_IP;
+    return !ip || dev.host?.address === ip;
+};
+
+const adopt = (dev, why = '') => {
+    const before = device?.host?.address;
+    if (device && device !== dev) {
+        try { device.socket?.close(); } catch { /* déjà fermé */ }
+    }
+    device = dev;
+    lastSeenAt = Date.now();
+    const mac = keyOf(dev);
+    if (mac && mac !== knownMac) {
+        knownMac = mac;
+        try { fs.writeFileSync(ID_FILE, JSON.stringify({ mac, ip: dev.host?.address }), 'utf-8'); } catch { /* pas grave */ }
+    }
+    const now = dev.host?.address;
+    if (before && before !== now) {
+        console.log(`🔌 Broadlink : nouvelle adresse ${before} → ${now}`);
+        journal.log({ kind: 'system', title: `Télécommande de la thermopompe retrouvée à une nouvelle adresse (${now})`, data: { broadlink: 'moved' } });
+    } else if (!before) {
+        console.log(`🔌 Broadlink RM4 Mini discovered at ${now}${why}`);
     }
 };
 
-export const isConnected = () => device !== null;
+const onDevice = (dev) => {
+    candidates.push(dev);
+    if (!wanted(dev)) return;
+    adopt(dev);
+    if (waiting) { clearTimeout(waiting.timer); waiting.resolve(dev); waiting = null; }
+};
+
+/** Cherche le Broadlink sur le réseau (au démarrage, puis toutes les 10 min). */
+export const discover = async () => {
+    if (!broadlink) {
+        const BroadlinkJS = (await import('kiwicam-broadlinkjs-rm')).default;
+        broadlink = new BroadlinkJS();
+        broadlink.on('deviceReady', onDevice);
+    }
+    if (waiting) return new Promise((resolve) => { const prev = waiting.resolve; waiting.resolve = (d) => { prev(d); resolve(d); }; });
+    // La lib ignore un appareil déjà connu : on l'oublie pour apprendre sa nouvelle adresse
+    for (const k of Object.keys(broadlink.devices || {})) delete broadlink.devices[k];
+    candidates = [];
+    if (!recheckTimer) {
+        recheckTimer = setInterval(() => discover().catch(() => {}), RECHECK_MS);
+        recheckTimer.unref?.();
+    }
+    return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+            waiting = null;
+            // Pas celui attendu, mais un seul Broadlink sur le réseau : c'est lui
+            const others = [...new Set(candidates)];
+            if (others.length === 1) {
+                adopt(others[0], ' (seul Broadlink du réseau)');
+                return resolve(others[0]);
+            }
+            reject(new Error(`Broadlink introuvable (${DISCOVERY_MS / 1000} s)`));
+        }, DISCOVERY_MS);
+        waiting = { resolve, timer };
+        broadlink.discover();
+    });
+};
+
+export const isConnected = () => device !== null && Date.now() - lastSeenAt < LOST_AFTER_MS;
 
 export const getState = () => ({ ...currentState });
 
@@ -246,6 +303,11 @@ export const applyPatch = async (patch = {}, source = 'interface') => {
         fanSpeed: patch.fanSpeed || cur.fanSpeed,
         vaneVertical: patch.vaneVertical || cur.vaneVertical,
     };
+    // Perdu de vue : on le recherche avant d'envoyer (son adresse a pu changer)
+    if (!isConnected() && process.env.BROADLINK_IP) await discover().catch(() => {});
+    if (!isConnected() && process.env.BROADLINK_IP) {
+        throw new Error('La télécommande infrarouge de la thermopompe ne répond plus (Broadlink débranché ou hors Wi-Fi)');
+    }
     const result = isConnected() ? await sendCommand(newState) : sendCommandDryRun(newState);
     uncertain = null; // la clim vient de recevoir l'état complet : on sait de nouveau où elle en est
     journal.log({
