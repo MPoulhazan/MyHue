@@ -101,7 +101,7 @@
 /* Bouton son posé sur l'image, en bas à gauche */
 .camera-stage-wrap { display: grid; gap: 8px; }
 .camera-sound {
-    position: absolute; left: 12px; bottom: 12px; display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 14px;
+    position: absolute; left: 64px; bottom: 12px; display: inline-flex; align-items: center; gap: 6px; height: 44px; padding: 0 14px;
     border: none; border-radius: 999px; background: rgba(0, 0, 0, 0.55); color: #fff; font: inherit; font-size: 14px; font-weight: 700;
     cursor: pointer; backdrop-filter: blur(4px);
 }
@@ -130,4 +130,41 @@
     .cam-main { margin: 0 -16px; }
     .cam-main .camera-stage { border-radius: 0; }
     .cam-main .camera-note { padding: 0 16px; }
+}
+
+/* ── Zoom et plein écran du direct ──────────────────────────────────────── */
+.camera-stage.zoomable { touch-action: none; user-select: none; -webkit-user-select: none; cursor: zoom-in; }
+.camera-stage.zoomed { cursor: grab; }
+.camera-zoom { position: absolute; inset: 0; transform-origin: 0 0; will-change: transform; }
+.camera-zoom video, .camera-zoom img { width: 100%; height: 100%; object-fit: contain; display: block; pointer-events: none; }
+.camera-controls { position: absolute; inset: 0; pointer-events: none; transition: opacity 0.25s; }
+.camera-controls > * { pointer-events: auto; }
+.camera-live-pill { transition: opacity 0.25s; }
+.camera-stage.calm { cursor: none; }
+.camera-stage.calm .camera-controls, .camera-stage.calm .camera-live-pill { opacity: 0; }
+.camera-stage.calm .camera-controls * { pointer-events: none; }
+.camera-fs, .camera-zoom-chip {
+    position: absolute; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: none;
+    background: rgba(0, 0, 0, 0.55); color: #fff; cursor: pointer; backdrop-filter: blur(4px); font: inherit; -webkit-tap-highlight-color: transparent;
+}
+.camera-fs { left: 12px; bottom: 12px; width: 44px; height: 44px; padding: 0; border-radius: 50%; }
+.camera-zoom-chip { top: 10px; left: 50%; transform: translateX(-50%); height: 36px; padding: 0 12px; border-radius: 999px; font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.home .camera-fs, .home .camera-zoom-chip, .home .camera-sound { color: #fff; }
+.camera-stage.full, .camera-stage:fullscreen {
+    position: fixed; inset: 0; z-index: 2000; width: 100vw; height: 100vh; height: 100dvh; aspect-ratio: auto; border-radius: 0 !important; margin: 0;
+}
+.camera-stage.full .camera-pad { right: max(16px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); }
+.camera-stage.full .camera-fs { left: max(16px, env(safe-area-inset-left)); bottom: max(16px, env(safe-area-inset-bottom)); }
+.camera-stage.full .camera-sound { left: calc(max(16px, env(safe-area-inset-left)) + 52px); bottom: max(16px, env(safe-area-inset-bottom)); }
+@media (prefers-reduced-motion: reduce) { .camera-controls, .camera-live-pill { transition: none; } }
+/* Sur l'écran Caméra, .home button { color: inherit } l'emporterait */
+.home .camera-talk-btn { color: var(--h-on-accent); }
+.home .camera-talk-btn.on { color: #fff; }
+/* Petite image du téléphone : flèches plus petites (le plein écran garde les grandes) */
+@media (max-width: 900px) {
+    .camera-stage:not(.full) .camera-pad { right: 6px; bottom: 6px; grid-template: repeat(3, 34px) / repeat(3, 34px); }
+    .camera-stage:not(.full) .camera-pad-btn { width: 34px; height: 34px; }
+    .camera-stage:not(.full) .camera-pad-btn svg { width: 18px; height: 18px; }
+    .camera-stage:not(.full) .camera-fs { left: 8px; bottom: 8px; width: 38px; height: 38px; }
+    .camera-stage:not(.full) .camera-sound { left: 54px; bottom: 8px; height: 38px; }
 }
