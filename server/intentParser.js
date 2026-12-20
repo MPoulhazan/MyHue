@@ -296,6 +296,14 @@ const parseMusic = (text, { devices = [], nowPlaying = null } = {}) => {
     // « mets de la musique », « musique zen dans la cuisine », « lance la radio jazz »
     // « mets la musique en pause », « monte le son » : des commandes, pas une nouvelle lecture
     const isControl = /\b(pause|arrete[rz]?|stop|coupe[rz]?|volume|son|baisse[rz]?|monte[rz]?|reprends?|reprendre)\b/.test(text);
+    // « surprends-moi en musique », « mets autre chose », « de la musique différente » : la variété
+    if (!isControl && /\b(surprends?[- ]moi|autre chose|differente?|nouvelle|nouveau|change[rz]? de musique)\b/.test(text)) {
+        return {
+            intent: 'music',
+            actions: [{ type: 'music_play', what: 'surprise', ...(cited ? { deviceName: cited } : {}) }],
+            message: `Je te surprends${where}.`,
+        };
+    }
     if (!isControl && (PLAY_WORD.test(text) || /^(de la )?musique\b/.test(text))) {
         const radio = /\bradio\b/.test(text) && MUSIC_RADIOS.find((r) => r.words.test(text));
         const mood = !radio && MUSIC_MOODS.find((m) => m.words.test(text));

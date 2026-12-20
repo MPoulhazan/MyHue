@@ -73,6 +73,8 @@ test('musique : lancer la suggestion, une ambiance ou une radio', () => {
     assert.deepEqual(play('mets de la musique de Noël'), [{ type: 'music_play', what: 'mood', id: 'noel' }]);
     assert.deepEqual(play('mets la radio jazz'), [{ type: 'music_play', what: 'radio', id: 'jazz' }]);
     assert.deepEqual(play('musique pour travailler'), [{ type: 'music_play', what: 'mood', id: 'focus' }]);
+    assert.deepEqual(play('surprends-moi en musique'), [{ type: 'music_play', what: 'surprise' }]);
+    assert.deepEqual(play('mets autre chose comme musique dans la cuisine'), [{ type: 'music_play', what: 'surprise', deviceName: 'Cuisine' }]);
 });
 
 test('musique : suivant / précédent, et les commandes ne relancent pas', () => {

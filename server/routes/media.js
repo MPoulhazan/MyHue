@@ -193,6 +193,10 @@ router.get('/api/music/home', (_req, res) => {
         radios: musicPlayer.radiosNow().map(({ id, name, description }) => ({ id, name, description })),
         moods: musicPlayer.getMoods(),
         suggestion: musicPlayer.suggestion(),
+        // Les trois cartes de « Pour ce moment », le bilan de la semaine, la dernière écoute de chaque playlist
+        suggestions: musicPlayer.suggestions(),
+        week: musicPlayer.week(),
+        lastPlayed: musicPlayer.playlistsLastPlayed(),
         state: musicPlayer.state(),
         recent: musicHabits.recent(8),
         device: (({ id, name } = {}) => (id ? { id, name } : null))(musicPlayer.defaultDevice() || undefined),
@@ -202,6 +206,9 @@ router.get('/api/music/home', (_req, res) => {
 router.get('/api/music/state', (_req, res) => res.json(musicPlayer.state()));
 
 // Carte de l'accueil : lance la suggestion du moment sur l'enceinte par défaut
+router.post('/api/music/surprise', async (req, res) => {
+    try { res.json(await musicPlayer.surprise(req.body?.deviceId)); } catch (e) { fail(res, e); }
+});
 router.post('/api/music/play-suggestion', async (req, res) => {
     try { res.json(await musicPlayer.playSuggestion(req.body?.deviceId)); } catch (e) { fail(res, e); }
 });
@@ -228,7 +235,7 @@ router.post('/api/music/sleep', (req, res) => {
     res.json(musicPlayer.setSleep(req.body?.minutes));
 });
 router.post('/api/music/mood-link', (req, res) => {
-    try { res.json({ moods: musicPlayer.linkMood(req.body?.moodId, req.body?.playlist) }); } catch (e) { fail(res, e, 400); }
+    try { res.json({ moods: musicPlayer.linkMood(req.body?.moodId, req.body?.playlist, req.body?.mode) }); } catch (e) { fail(res, e, 400); }
 });
 router.get('/api/music/search', async (req, res) => {
     try { res.json({ results: await youtubeService.search(req.query.q) }); } catch (e) { fail(res, e); }

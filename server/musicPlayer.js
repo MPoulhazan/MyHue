@@ -9,6 +9,7 @@ import { getYtDlpAudioUrl } from './ytdlp.js';
 import { dataFile } from './dataDir.js';
 import * as habits from './musicHabits.js';
 import { christmasMusicOn, christmasDefault } from './christmasMusic.js';
+import * as variety from './musicVarietyLogic.js';
 
 const TZ = process.env.TZ || 'America/Toronto';
 
@@ -53,24 +54,51 @@ const writeJson = (file, data) => {
 
 // --- Playlists associées aux ambiances ---
 const MOODS_FILE = dataFile('music-moods.json');
-let moodLinks = readJson(MOODS_FILE, {}); // moodId -> { playlistId, playlistName }
+// moodId -> [{ id, name }] ; l'ancien format (une seule playlist) est repris tel quel
+const linksOf = (v) => (Array.isArray(v) ? v : v?.playlistId ? [{ id: v.playlistId, name: v.playlistName || v.playlistId }] : []);
+let moodLinks = Object.fromEntries(Object.entries(readJson(MOODS_FILE, {})).map(([k, v]) => [k, linksOf(v)]));
 
-/** Les ambiances du moment : « Noël » n'existe qu'en saison. */
+/** Les ambiances du moment : « Noël » n'existe qu'en saison. Chacune mélange toutes ses playlists. */
 export const getMoods = (now = Date.now()) => MOODS
     .filter((m) => !m.seasonal || christmasMusicOn(now, TZ))
-    .map((m) => ({
-        ...m,
-        playlistId: moodLinks[m.id]?.playlistId || null,
-        playlistName: moodLinks[m.id]?.playlistName || null,
-    }));
+    .map((m) => {
+        const playlists = moodLinks[m.id] || [];
+        return {
+            ...m,
+            playlists,
+            // Compatibilité : la première playlist liée
+            playlistId: playlists[0]?.id || null,
+            playlistName: playlists[0]?.name || null,
+        };
+    });
 
-export function linkMood(moodId, playlist) {
+/**
+ * Lie une playlist à une ambiance. mode « add » l'ajoute, « remove » l'enlève,
+ * « set » (par défaut, l'ancien comportement) la met seule ; sans playlist, « set » délie tout.
+ */
+export function linkMood(moodId, playlist, mode = 'set') {
     if (!MOODS.some((m) => m.id === moodId)) throw new Error('Unknown mood');
-    if (playlist?.id) moodLinks[moodId] = { playlistId: playlist.id, playlistName: playlist.name || playlist.id };
-    else delete moodLinks[moodId];
+    const list = moodLinks[moodId] || [];
+    const entry = playlist?.id ? { id: playlist.id, name: playlist.name || playlist.id } : null;
+    if (mode === 'add' && entry) moodLinks[moodId] = [...list.filter((p) => p.id !== entry.id), entry].slice(0, 12);
+    else if (mode === 'remove' && entry) moodLinks[moodId] = list.filter((p) => p.id !== entry.id);
+    else moodLinks[moodId] = entry ? [entry] : [];
+    if (!moodLinks[moodId].length) delete moodLinks[moodId];
     writeJson(MOODS_FILE, moodLinks);
     return getMoods();
 }
+
+// --- Journal des titres entendus (pour ne pas rejouer les mêmes deux soirs de suite) ---
+const TRACKS_FILE = dataFile('music-tracks.json');
+let trackLog = readJson(TRACKS_FILE, []);
+const sourceKey = (src) => (src?.kind && src?.id ? `${src.kind}:${src.id}` : null);
+const noteTrack = (videoId, source, now = Date.now()) => {
+    const next = variety.appendTrack(trackLog, { videoId, source: sourceKey(source) }, now);
+    if (next === trackLog) return;
+    trackLog = next;
+    writeJson(TRACKS_FILE, trackLog);
+};
+export const getTrackLog = () => trackLog;
 
 // --- Session en cours (gardée sur disque pour « Reprendre ») ---
 const SESSION_FILE = dataFile('music-session.json');
@@ -114,6 +142,11 @@ setInterval(() => {
         session.at = Date.now();
         saveSession();
     }
+    // Chaque titre qui passe va au journal des titres
+    if (i >= 0 && session.tracks[i] && session.notedIndex !== i) {
+        session.notedIndex = i;
+        noteTrack(session.tracks[i].videoId, session.source);
+    }
 }, 20_000).unref?.();
 
 // --- Minuterie ---
@@ -153,8 +186,9 @@ const playTracks = async (deviceId, tracks, startIndex, source) => {
     if (list[start + 1]) getYtDlpAudioUrl(list[start + 1].videoId).catch(() => {});
     const items = list.map((t) => ({ ...t, url: streamUrl(deviceId, t.videoId), contentType: 'audio/mp4' }));
     await cast.castQueue(deviceId, items, start, { source });
-    session = { deviceId, source, tracks: list, lastIndex: start, at: Date.now(), startedAt: Date.now() };
+    session = { deviceId, source, tracks: list, lastIndex: start, notedIndex: start, at: Date.now(), startedAt: Date.now() };
     saveSession();
+    noteTrack(list[start].videoId, source);
     return { count: list.length, index: start };
 };
 
@@ -184,13 +218,17 @@ export async function play(req) {
         if (!mood) throw new Error(req.id === 'noel' ? 'La musique de Noël revient fin novembre' : 'Unknown mood');
         source = { kind: 'mood', id: mood.id, name: mood.name, thumbnail: null };
         let played = false;
-        if (mood.playlistId) {
+        if (mood.playlists.length) {
             try {
-                const data = await yt.fetchPlaylistItems(mood.playlistId, MAX_QUEUE);
-                await playTracks(deviceId, shuffled(data.items), 0, source);
+                // Toutes les playlists liées, mélangées, sans les titres entendus ces 2 derniers jours
+                const lists = await Promise.allSettled(mood.playlists.map((p) => yt.fetchPlaylistItems(p.id, MAX_QUEUE)));
+                const items = lists.flatMap((r) => (r.status === 'fulfilled' ? r.value.items : []));
+                const mix = variety.freshMix(shuffled(items), trackLog, Date.now(), { cap: MAX_QUEUE });
+                if (!mix.tracks.length) throw new Error('no playable track');
+                await playTracks(deviceId, mix.tracks, 0, source);
                 played = true;
             } catch (err) {
-                console.warn(`music: mood ${mood.id} playlist failed, using its radio (${err?.message})`);
+                console.warn(`music: mood ${mood.id} playlists failed, using its radio (${err?.message})`);
             }
         }
         if (!played) await playRadio(deviceId, RADIOS.find((r) => r.id === mood.radio), source);
@@ -203,8 +241,11 @@ export async function play(req) {
     } else if (kind === 'mix') {
         if (!VIDEO_ID.test(req.id)) throw new Error('Invalid video id');
         const tracks = await yt.mixFor(req.id);
-        source = { kind: 'mix', id: req.id, name: `Radio · ${req.name || tracks[0]?.title || 'titre'}`, thumbnail: tracks[0]?.thumbnail || null };
+        const name = String(req.name || '').startsWith('Radio · ') ? req.name : `Radio · ${req.name || tracks[0]?.title || 'titre'}`;
+        source = { kind: 'mix', id: req.id, name, thumbnail: tracks[0]?.thumbnail || null };
         await playTracks(deviceId, tracks, 0, source);
+        // Cette graine a servi : la prochaine découverte partira d'un autre titre
+        if (discovery.card?.id === req.id) markSeedUsed(req.id);
     } else if (kind === 'tracks') {
         const tracks = cleanTracks(req.tracks);
         // Une sélection n'est pas une habitude : pas d'id stable, pas de journal
@@ -360,4 +401,96 @@ export async function playSuggestion(deviceId) {
     const s = suggestion();
     const result = await play({ deviceId: id, kind: s.kind, id: s.id, name: s.name, thumbnail: s.thumbnail });
     return { ...result, suggestion: s };
+}
+
+// --- Variété : trois suggestions, « Surprends-moi », le bilan de la semaine ---
+
+// Découverte : une radio YouTube née d'un titre aimé, préparée en arrière-plan (yt-dlp est lent)
+const DISCOVERY_FILE = dataFile('music-discovery.json');
+const DISCOVERY_TTL = 6 * 3_600_000;
+let discovery = readJson(DISCOVERY_FILE, { card: null, at: 0, usedSeeds: {} });
+let discoveryBusy = null;
+
+function markSeedUsed(videoId) {
+    discovery.usedSeeds = Object.fromEntries(Object.entries({ ...discovery.usedSeeds, [videoId]: Date.now() })
+        .filter(([, t]) => Date.now() - t < 30 * 86_400_000));
+    discovery.at = 0; // la prochaine visite en prépare une autre
+    writeJson(DISCOVERY_FILE, discovery);
+}
+
+/** Prépare la carte Découverte si elle est vieille de plus de 6 h. Ne lève jamais. */
+export function refreshDiscovery({ force = false } = {}) {
+    if (discoveryBusy) return discoveryBusy;
+    if (!force && discovery.card && Date.now() - discovery.at < DISCOVERY_TTL) return Promise.resolve(discovery.card);
+    discoveryBusy = (async () => {
+        try {
+            let liked = [];
+            for (const account of yt.getAccounts()) {
+                try { liked.push(...(await yt.fetchPlaylistItems(`liked:${account.id}`, 200)).items); } catch { /* compte suivant */ }
+            }
+            liked = liked.filter((it) => it?.videoId);
+            const seed = variety.pickSeed(liked, trackLog, discovery.usedSeeds, Date.now());
+            if (!seed) return discovery.card;
+            const mix = await yt.mixFor(seed.videoId);
+            const card = variety.discoveryCard(seed, mix, trackLog);
+            if (card) discovery = { ...discovery, card, at: Date.now() };
+            writeJson(DISCOVERY_FILE, discovery);
+        } catch (err) {
+            console.warn(`music: discovery failed (${err?.message})`);
+        } finally {
+            discoveryBusy = null;
+        }
+        return discovery.card;
+    })();
+    return discoveryBusy;
+}
+setTimeout(() => refreshDiscovery(), 90_000).unref?.();
+
+const playingKey = () => (cast.getNowPlaying() && session?.source?.id ? `${session.source.kind}:${session.source.id}` : null);
+
+/**
+ * Les trois cartes de « Pour ce moment » : l'habitude (ou l'ambiance de l'heure),
+ * une playlist à redécouvrir, une radio de découverte. Jamais deux fois la même source.
+ */
+export function suggestions(now = Date.now()) {
+    refreshDiscovery();
+    const entries = habits.getEntries();
+    const habit = { ...suggestion(now), tag: 'habit' };
+    const taken = [sourceKey(habit), playingKey()].filter(Boolean);
+    const again = variety.rediscoverList(entries, now, { exclude: taken })[0];
+    const disc = discovery.card && !taken.includes(sourceKey(discovery.card)) ? discovery.card : null;
+    return [
+        habit,
+        again ? { ...again, tag: 'rediscover' } : null,
+        disc ? { ...disc, tag: 'discovery' } : null,
+    ].filter(Boolean);
+}
+
+/** Dernière écoute de chaque playlist (id → instant), pour le tri « À redécouvrir » de l'écran. */
+export function playlistsLastPlayed() {
+    const last = variety.lastPlayed(habits.getEntries());
+    return Object.fromEntries(Object.entries(last).filter(([k]) => k.startsWith('playlist:')).map(([k, t]) => [k.slice(9), t]));
+}
+
+export const week = (now = Date.now()) => variety.weekStats(habits.getEntries(), trackLog, now);
+
+/**
+ * « Surprends-moi » : une source tirée au sort parmi la découverte, les playlists à redécouvrir
+ * et les ambiances liées à des playlists, en favorisant ce qui n'a pas joué depuis longtemps.
+ */
+export async function surprise(deviceId, now = Date.now()) {
+    const id = deviceId || defaultDevice()?.id;
+    if (!id) throw new Error('Aucune enceinte joignable');
+    const last = variety.lastPlayed(habits.getEntries());
+    const playing = playingKey();
+    const candidates = [
+        ...(discovery.card ? [{ ...discovery.card, boost: 1.5 }] : []),
+        ...variety.rediscoverList(habits.getEntries(), now).slice(0, 4),
+        ...getMoods(now).filter((m) => m.playlists.length && m.id !== 'dodo').map((m) => ({ kind: 'mood', id: m.id, name: m.name })),
+    ].filter((c) => sourceKey(c) !== playing).map((c) => ({ ...c, last: last[sourceKey(c)] ?? null }));
+    // Rien de prêt (aucun historique) : une radio au hasard
+    const pick = variety.surprisePick(candidates, now)
+        || (() => { const r = radiosNow(now).filter((x) => !x.seasonal); return { kind: 'radio', ...r[Math.floor(Math.random() * r.length)] }; })();
+    const result = await play({ deviceId: id, kind: pick.kind, id: pick.id, name: pick.name, thumbnail: pick.thumbnail, shuffle: pick.kind === 'playlist' });
+    return { ...result, picked: { kind: pick.kind, id: pick.id, name: pick.name, reason: pick.reason || null } };
 }
