@@ -107,7 +107,14 @@ a.weather-pill:hover { background: var(--h-surface-2); }
 .ghost-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 18px; border-radius: 999px; border: 1px solid var(--h-line-2); background: transparent; font-size: 14px; }
 .ghost-btn:hover { background: var(--h-surface-2); }
 
-.rooms { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.rooms { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+/* Tuile Je pars / Bonne nuit, au bout des pièces */
+.leave-tile { height: 112px; border-radius: 22px; border: 1.5px dashed var(--h-accent); background: transparent; padding: 14px 18px; display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start; text-align: left; }
+.leave-tile strong { font-size: 19px; color: var(--h-accent); }
+.leave-tile span { font-size: 13px; line-height: 1.35; color: var(--h-muted); }
+.leave-tile:hover { background: var(--h-surface); }
+.leave-tile.armed { border-style: solid; background: #2f3a1a; }
+.leave-tile.armed span { color: var(--h-ok-text); }
 .room-card {
     position: relative;
     overflow: hidden;
@@ -377,3 +384,8 @@ a.weather-pill:hover { background: var(--h-surface-2); }
 @keyframes room-timer-drain { from { --room-timer-p: 1; } to { --room-timer-p: 0; } }
 @keyframes room-timer-blink { 50% { opacity: 0.25; } }
 @media (prefers-reduced-motion: reduce) { .switch.timer span::after { animation: room-timer-drain var(--dur, 120s) linear var(--delay, 0s) forwards; } }
+
+/* Accueil tablette : tuiles de pièce plus basses, le ruban prend la place */
+.home-center .room-card { height: 112px; padding: 14px 18px; border-radius: 22px; }
+.home-center .room-name { font-size: 18px; }
+.home-center .room-sub { font-size: 14px; }

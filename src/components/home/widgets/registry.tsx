@@ -15,6 +15,7 @@ import { CameraCard } from '../../camera/CameraCard';
 import { TonightCard } from '../../outing/TonightCard';
 import { MailboxCard } from '../../mailbox/MailboxCard';
 import { MovesCard } from '../../moves/MovesCard';
+import { LeaveCard } from '../LeaveCard';
 import { SkyCard } from '../../sky/SkyCard';
 import { GuardCard } from '../../guard/GuardCard';
 import { MusicCard } from '../../music/MusicCard';
@@ -38,6 +39,7 @@ export interface WidgetCtx {
 const RENDER: Record<WidgetId, (ctx: WidgetCtx) => ReactNode> = {
     guard: () => <GuardCard />,
     city: () => <CityCard />,
+    leave: ({ itemOf }) => <LeaveCard item={itemOf('leave')} />,
     advent: () => <AdventCard />,
     veillee: () => <VeilleeCard />,
     cinema: () => <CinemaCard />,
@@ -53,7 +55,7 @@ const RENDER: Record<WidgetId, (ctx: WidgetCtx) => ReactNode> = {
 };
 
 const CHIP_ICON: Record<WidgetId, IconName | null> = {
-    guard: 'shield', city: 'city', advent: 'gift', veillee: 'flame', cinema: 'screen', camera: 'camera', tonight: 'heart', cooper: null, mail: 'mail', music: 'music', house: 'home', moves: 'bike', sky: 'moon', journal: 'list',
+    guard: 'shield', city: 'city', leave: 'cloud', advent: 'gift', veillee: 'flame', cinema: 'screen', camera: 'camera', tonight: 'heart', cooper: null, mail: 'mail', music: 'music', house: 'home', moves: 'bike', sky: 'moon', journal: 'list',
 };
 
 /** Les cartes pleines des widgets demandés, dans l'ordre donné. */

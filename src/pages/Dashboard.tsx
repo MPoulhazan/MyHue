@@ -6,21 +6,19 @@ import type { DashLight } from '../hooks/useHome';
 import { useIsPhone } from '../hooks/useIsPhone';
 import { Icon } from '../components/Icon';
 import { MomentButton } from '../components/MomentButton';
-import type { IconName } from '../components/Icon';
 import { AddSensorSheet } from '../components/home/AddSensorSheet';
 import { OUTSIDE_ROOM } from '../components/home/RoomPicker';
 import { NightMode } from '../components/home/NightMode';
+import { DayRibbon, isRibbonNight } from '../components/home/DayRibbon';
+import { LeaveTile } from '../components/home/LeaveTile';
+import { useTimeline } from '../components/weather/timeline';
 import { PhoneHome } from '../components/phone/PhoneHome';
-import { ClimateCard, HueStatus, RoomCard, fmt, greeting, hhmm, useClock } from '../components/home/cards';
+import { ClimateCard, HueStatus, RoomCard, greeting, hhmm, useClock } from '../components/home/cards';
 import { AllWidgetsSheet, HomeWidgets } from '../components/home/widgets/registry';
 import { useHomeWidgets } from '../components/home/widgets/useHomeWidgets';
 import { phoneLayout } from '../components/home/widgets/meta';
 import './Dashboard.css';
 import '../components/lights/LightsPanel.css';
-
-// Conditions de Home Assistant : « sunny » le jour, « clear-night » la nuit
-const weatherIcon = (condition: string): IconName =>
-    condition === 'clear-night' ? 'moon' : condition === 'sunny' ? 'sun' : 'cloud';
 
 // ── Page ─────────────────────────────────────────────────────────────────────
 
@@ -65,7 +63,10 @@ export function Dashboard() {
     const phoneView = phoneLayout(arrangement.cards, arrangement.chips, peekAll);
     const widgetCtx = { home, onAdd: () => setAdding(true), itemOf: widgets.itemOf };
     // Les pastilles touchées s'ouvrent en carte sous les autres
-    const nowIds = [...arrangement.cards, ...peek];
+    // Le soir, le ruban montre déjà le ciel : la carte Ciel lui cède la place (sauf aurore, ou ouverte à la main)
+    const { data: timeline } = useTimeline();
+    const skyInRibbon = isRibbonNight(timeline, clock.getTime());
+    const nowIds = [...arrangement.cards, ...peek].filter((id) => !(id === 'sky' && skyInRibbon && widgets.itemOf('sky')?.relevance !== 'alert' && !peek.includes('sky')));
 
     // Panneaux communs aux deux mises en page
     const sheets = (
@@ -101,13 +102,9 @@ export function Dashboard() {
                         {clock.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })} · <span className="mono">{hhmm(clock)}</span>
                     </span>
                 </div>
-                {home.weather && (
-                    <Link to="/dehors" className="weather-pill">
-                        <Icon name={weatherIcon(home.weather.condition)} size={18} />
-                        Dehors <strong>{fmt(home.weather.temperature, 0)}°</strong>
-                    </Link>
-                )}
             </header>
+
+            <DayRibbon now={clock.getTime()} />
 
             <div className="home-grid">
                 {/* À gauche : le climat en bref, puis les teintes */}
@@ -134,12 +131,14 @@ export function Dashboard() {
                         {anyOn && <button type="button" className="ghost-btn" onClick={() => home.setLevel(allIds, 0)}>Tout éteindre</button>}
                     </div>
                     <div className="rooms">
-                        {roomLights.map(([room, lights]) => (
+                        {/* Les pièces qui n'ont qu'un capteur vivent dans la carte Maison */}
+                        {roomLights.filter(([, lights]) => lights.length > 0 || !home.lights.length).map(([room, lights]) => (
                             <RoomCard key={room} name={room} lights={lights}
                                 sensors={home.sensors.filter((s) => s.room === room)}
                                 onLevel={(v) => home.setLevel(lights.map((l) => l.id), v)}
                                 onOpen={() => navigate(`/lights?room=${encodeURIComponent(room)}`)} />
                         ))}
+                        {home.lights.length > 0 && <LeaveTile now={clock} onRun={home.runMoment} />}
                         <HueStatus />
                     </div>
                 </section>

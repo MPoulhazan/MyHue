@@ -8,7 +8,7 @@ export type Relevance = 'alert' | 'now' | 'calm' | 'hidden';
 /** Réglage par widget : Auto suit la pertinence, Toujours garde la carte, Masqué l'enlève. */
 export type Pin = 'auto' | 'always' | 'hidden';
 
-export type WidgetId = 'guard' | 'city' | 'advent' | 'veillee' | 'cinema' | 'camera' | 'tonight' | 'cooper' | 'mail' | 'music' | 'house' | 'moves' | 'sky' | 'journal';
+export type WidgetId = 'guard' | 'city' | 'leave' | 'advent' | 'veillee' | 'cinema' | 'camera' | 'tonight' | 'cooper' | 'mail' | 'music' | 'house' | 'moves' | 'sky' | 'journal';
 
 /** La forme de la carte Déplacements, choisie par le Pi avec la pastille. */
 export type MovesForm = 'communauto' | 'trip' | 'metro' | 'communauto-idle' | null;
@@ -24,7 +24,14 @@ export interface FeedItem {
     /** Place à l'écran : cartes d'abord, puis pastilles ; null si caché */
     order: number | null;
     form?: MovesForm;
+    /** Avant de partir : météo de l'aller et du retour */
+    brief?: LeaveBrief;
+    /** Avant de partir : le trajet repris de Déplacements */
+    trip?: { form: MovesForm; summary: string; text: string | null } | null;
 }
+
+export interface LeaveLeg { ts: number; label: string; temp: number; feels: number | null; wind: number; kind: 'rain' | 'snow' | 'ice' | null; rainProb: number; word: string; detail: string }
+export interface LeaveBrief { aller: LeaveLeg; retour: LeaveLeg; tag: string; tone: 'ok' | 'warn'; items: string[]; tip: string | null; departAt: number; until: number }
 
 export interface HomeFeed {
     generatedAt: number;
@@ -53,7 +60,7 @@ export function phoneLayout(cards: WidgetId[], chips: WidgetId[], opened: Widget
 }
 
 /** Ordre du registre (le même que sur le Pi), pour l'écran de réglages. */
-export const WIDGET_ORDER: WidgetId[] = ['guard', 'city', 'advent', 'veillee', 'cinema', 'camera', 'tonight', 'cooper', 'mail', 'music', 'house', 'moves', 'sky', 'journal'];
+export const WIDGET_ORDER: WidgetId[] = ['guard', 'city', 'leave', 'advent', 'veillee', 'cinema', 'camera', 'tonight', 'cooper', 'mail', 'music', 'house', 'moves', 'sky', 'journal'];
 
 export interface WidgetMeta {
     label: string;
@@ -66,6 +73,7 @@ export interface WidgetMeta {
 export const WIDGET_META: Record<WidgetId, WidgetMeta> = {
     guard: { label: 'Alarme', when: 'Quand le mode alarme ou vacances est actif' },
     city: { label: 'En ville', when: 'Alerte météo, collecte la veille au soir, avis du quartier' },
+    leave: { label: 'Avant de partir', when: 'Les matins de semaine, de 5 h 30 à une heure après le départ ; reprend alors le trajet de Déplacements' },
     advent: { label: 'Calendrier de l’Avent', when: 'Du 24 novembre au 31 décembre ; en carte tant que la case du jour n’est pas ouverte' },
     veillee: { label: 'Veillée', when: 'En décembre, à lancer ; en carte pendant la veillée' },
     cinema: { label: 'Cinéma', when: 'Pendant une séance au projecteur, pour remettre la lumière normale' },
@@ -82,5 +90,5 @@ export const WIDGET_META: Record<WidgetId, WidgetMeta> = {
 
 /** Cooper reste toujours une carte : c'est le widget préféré de la maison. */
 export const DEFAULT_PINS: Record<WidgetId, Pin> = {
-    guard: 'auto', city: 'auto', advent: 'auto', veillee: 'auto', cinema: 'auto', camera: 'auto', tonight: 'auto', cooper: 'always', mail: 'auto', music: 'auto', house: 'auto', moves: 'auto', sky: 'auto', journal: 'auto',
+    guard: 'auto', city: 'auto', leave: 'auto', advent: 'auto', veillee: 'auto', cinema: 'auto', camera: 'auto', tonight: 'auto', cooper: 'always', mail: 'auto', music: 'auto', house: 'auto', moves: 'auto', sky: 'auto', journal: 'auto',
 };

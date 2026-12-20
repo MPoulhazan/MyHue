@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
 import { AnimatePresence } from 'framer-motion';
 import { NavLink } from 'react-router-dom';
-import { Icon, type IconName } from '../components/Icon';
+import { Icon } from '../components/Icon';
 import { OutfitScene, dogTip } from '../components/weather/OutfitScene';
 import {
     AiringBody, BalconyTile, BarometerSheet, SunTile, WxSheet, dec, windowText,
@@ -11,43 +11,9 @@ import {
 import './Dashboard.css';
 import '../components/weather/Weather.css';
 import './Outdoor.css';
+import { useTimeline, codeIcon, deg, clock } from '../components/weather/timeline';
+import type { TlDay, TlHour, Timeline } from '../components/weather/timeline';
 
-// ── Données de /api/weather/timeline ─────────────────────────────────────────
-
-type Kind = 'rain' | 'snow' | 'ice' | null;
-interface TlHour {
-    ts: number; hour: number; temp: number; feels: number; rainProb: number; precip: number; snow: number;
-    code: number | null; wind: number; gust: number; isDay: boolean; kind: Kind; likely: boolean;
-}
-interface TlDay {
-    ts: number; label: string; short: string; weekend: boolean; code: number | null; min: number | null; max: number | null;
-    rainProb: number; precip: number; snow: number; gust: number | null; sunrise: number; sunset: number;
-}
-interface Timeline {
-    updatedAt: number;
-    now: { temp: number | null; feels: number | null; code: number | null; isDay: boolean; wind: number; gust: number; source: string };
-    headline: { text: string; tone: 'dry' | 'rain' | 'snow' | 'ice' };
-    soon: { quarters: { ts: number; precip: number; snow: number; prob: number; kind: Kind }[]; text: string | null; kind: Kind };
-    hours: TlHour[];
-    markers: { ts: number; kind: 'depart' | 'retour' | 'sunrise' | 'sunset'; label: string }[];
-    days: TlDay[];
-}
-
-// ── Formats ──────────────────────────────────────────────────────────────────
-
-const SNOW_CODES = [71, 73, 75, 77, 85, 86];
-const codeIcon = (code: number | null, isDay = true): IconName => {
-    if (code == null) return 'cloud';
-    if (SNOW_CODES.includes(code)) return 'snow';
-    if (code >= 51) return 'drop';
-    if (code <= 1) return isDay ? 'sun' : 'moon';
-    return 'cloud';
-};
-const deg = (t: number | null | undefined) => (t == null ? '–' : `${Math.round(t)}`.replace('-', '−'));
-const clock = (ts: number) => {
-    const d = new Date(ts);
-    return `${d.getHours()} h${d.getMinutes() ? ` ${String(d.getMinutes()).padStart(2, '0')}` : ''}`;
-};
 const amount = (h: { precip: number; snow: number }) => (h.snow >= 0.1 ? `${dec(h.snow)} cm` : h.precip >= 0.1 ? `${dec(h.precip)} mm` : '');
 const MARKER_WORD = { depart: 'Départ', retour: 'Retour', sunrise: 'Lever', sunset: 'Coucher' } as const;
 
@@ -307,7 +273,7 @@ function usePoll<T>(url: string) {
 
 /** Écran Dehors, face Jour : la réponse d'abord, l'heure par heure, la semaine, la tenue. */
 export function Outdoor() {
-    const { data: t, error } = usePoll<Timeline>('/api/weather/timeline');
+    const { data: t, error } = useTimeline();
     const { data } = usePoll<WeatherDetails>('/api/weather/details');
     const [sheet, setSheet] = useState<Sheet>(null);
     const outfit = useMemo(() => data?.outfits.find((o) => !o.past) ?? null, [data]);
