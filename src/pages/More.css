@@ -1,0 +1,14 @@
+.more-page { padding: 18px 16px 24px; gap: 16px; }
+.more-page h1 { font-size: 28px; font-weight: 800; }
+.more-big { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.more-tile { min-height: 104px; padding: 14px; border-radius: 20px; background: var(--h-surface); color: var(--h-text); text-decoration: none; display: flex; flex-direction: column; justify-content: space-between; gap: 10px; }
+.more-tile > svg { color: var(--h-accent); }
+.more-tile > span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.more-tile strong { font-size: 16px; }
+.more-tile .muted { font-size: 13px; }
+.more-list { display: flex; flex-direction: column; padding: 4px 14px; border-radius: 20px; background: var(--h-surface); }
+.more-list a { display: flex; align-items: center; gap: 14px; min-height: 52px; color: var(--h-text); text-decoration: none; }
+.more-list a + a { border-top: 1px solid var(--h-line); }
+.more-list a > svg { color: var(--h-muted); flex: none; }
+.more-label { flex: 1; font-size: 15px; font-weight: 600; }
+.more-list .muted { font-size: 13px; }

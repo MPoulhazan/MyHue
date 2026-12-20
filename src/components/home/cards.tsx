@@ -225,6 +225,39 @@ export function ClimateCard({ home, onSchedule, compact = false }: { home: Retur
 
 const fmtTarget = (n: number | null | undefined) => (n == null ? '--' : String(n).replace('.', ','));
 
+/** Téléphone : le chauffage sur une ligne, la consigne à portée de pouce. */
+export function HeatStrip({ home }: { home: ReturnType<typeof useHome> }) {
+    const h = home.heating;
+    const t = home.thermostat;
+    const smart = Boolean(t?.enabled && t.target != null);
+    const room = home.sensors.find(isRoomThermo);
+    const setpoint = smart ? t!.target! : h?.temperature ?? 22;
+    const step = smart ? 0.5 : 1;
+    const change = (v: number) => (smart ? home.overrideTarget(v) : home.controlHeating({ temperature: v, power: true }));
+    // Arrêtée sans thermostat : un + par mégarde ne doit pas la rallumer, on passe par l'écran Chauffage
+    const off = !smart && !h?.power;
+    return (
+        <section className="heat-strip" aria-label="Chauffage">
+            <Link to="/climate" className="heat-strip-now">
+                <span className="muted">Chauffage · {room?.name ?? 'Salon'} ›</span>
+                <span><strong className="mono">{fmt(room?.props.temperature)}°</strong>
+                    <span className="muted"> {off ? 'arrêté' : `→ ${fmtTarget(setpoint)}°`}</span></span>
+                {/* Le doute se règle sur l'écran Chauffage (éteinte à la télécommande ?) */}
+                {(h?.uncertain || (h && !h.connected)) && (
+                    <span className="heat-strip-warn">{h.uncertain ? 'Consigne pas suivie ›' : 'Émetteur infrarouge non connecté'}</span>
+                )}
+            </Link>
+            {!off && (
+                <div className="heat-strip-step">
+                    <button type="button" aria-label="Baisser la consigne" onClick={() => change(setpoint - step)}>−</button>
+                    <strong className="mono">{fmtTarget(setpoint)}°</strong>
+                    <button type="button" aria-label="Monter la consigne" onClick={() => change(setpoint + step)}>+</button>
+                </div>
+            )}
+        </section>
+    );
+}
+
 function JournalList({ log }: { log: LogEntry[] }) {
     return (
         <ul>

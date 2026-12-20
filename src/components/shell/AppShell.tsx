@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { AgentOpenContext } from './agentOpen';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { HomeContext, useHome } from '../../hooks/useHome';
@@ -33,6 +34,12 @@ const MAIN: Destination[] = [
 
 const SETTINGS: Destination = { to: '/settings', label: 'Réglages', icon: 'settings' };
 
+// Téléphone : 5 onglets, le reste rangé sous « Plus »
+const PLUS: Destination = { to: '/plus', label: 'Plus', icon: 'grid' };
+const PHONE_TABS: Destination[] = [MAIN[0], MAIN[2], MAIN[4], MAIN[5], PLUS];
+/** Écrans que « Plus » ouvre : l'onglet reste allumé dessus. */
+const PLUS_PAGES = ['/plus', '/climate', '/journee', '/sorties', '/nos-sorties', '/maison', '/avent', '/settings', '/settings/widgets'];
+
 /** Écrans rangés sous Réglages. */
 const SETTINGS_PAGES = ['/settings/maison-te-dit', '/sensors', '/speakers', '/rules', '/remote', '/wakeword', '/settings/cooper'];
 
@@ -65,7 +72,8 @@ function useIdleReturn(enabled: boolean) {
 
 function NavItem({ dest, className }: { dest: Destination; className: string }) {
     const { pathname } = useLocation();
-    const inSettings = dest === SETTINGS && SETTINGS_PAGES.includes(pathname);
+    const inSettings = (dest === SETTINGS && SETTINGS_PAGES.includes(pathname))
+        || (dest === PLUS && (PLUS_PAGES.includes(pathname) || SETTINGS_PAGES.includes(pathname)));
     return (
         <NavLink to={dest.to} end={dest.to === '/'}
             className={({ isActive }) => `${className} ${isActive || inSettings ? 'active' : ''}`}>
@@ -111,6 +119,7 @@ export function AppShell() {
 
     return (
         <HomeContext.Provider value={home}>
+        <AgentOpenContext.Provider value={{ busy: voice.state !== 'idle', open: openAgent }}>
             <div className={`shell ${phone ? 'phone' : ''} ${showPlayer ? 'has-player' : ''}`}>
                 {!phone && (
                     <nav className="shell-rail" aria-label="Navigation principale">
@@ -155,9 +164,10 @@ export function AppShell() {
 
                 {phone && (
                     <>
-                        <AgentFab voice={voice} onOpen={openAgent} />
+                        {/* À l'accueil, le micro est dans l'en-tête : rien ne cache les cartes */}
+                        {pathname !== '/' && <AgentFab voice={voice} onOpen={openAgent} />}
                         <nav className="shell-tabs" aria-label="Navigation principale">
-                            {[...MAIN, SETTINGS].map((d) => <NavItem key={d.to} dest={d} className="tab-item" />)}
+                            {PHONE_TABS.map((d) => <NavItem key={d.to} dest={d} className="tab-item" />)}
                         </nav>
                     </>
                 )}
@@ -169,6 +179,7 @@ export function AppShell() {
                     )}
                 </AnimatePresence>
             </div>
+        </AgentOpenContext.Provider>
         </HomeContext.Provider>
     );
 }

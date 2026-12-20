@@ -13,6 +13,9 @@ import '../components/weather/Weather.css';
 import './Outdoor.css';
 import { useTimeline, codeIcon, deg, clock } from '../components/weather/timeline';
 import type { TlDay, TlHour, Timeline } from '../components/weather/timeline';
+import { SoonCells } from '../components/weather/SoonCells';
+import { useClock } from '../components/home/cards';
+import { useIsPhone } from '../hooks/useIsPhone';
 
 const amount = (h: { precip: number; snow: number }) => (h.snow >= 0.1 ? `${dec(h.snow)} cm` : h.precip >= 0.1 ? `${dec(h.precip)} mm` : '');
 const MARKER_WORD = { depart: 'Départ', retour: 'Retour', sunrise: 'Lever', sunset: 'Coucher' } as const;
@@ -56,7 +59,7 @@ export function OutdoorHeader({ updatedAt, alert, night = false }: { updatedAt?:
 
 // ── En bref : maintenant, la phrase-réponse, les 2 prochaines heures ─────────
 
-function Brief({ t }: { t: Timeline }) {
+function Brief({ t, phone, now }: { t: Timeline; phone: boolean; now: number }) {
     const q = t.soon.quarters.slice(0, 8);
     const maxP = Math.max(0.4, ...q.map((x) => x.precip));
     return (
@@ -69,6 +72,8 @@ function Brief({ t }: { t: Timeline }) {
             </div>
             <div className="out-brief-main">
                 <strong className={`out-headline tone-${t.headline.tone}`} aria-live="polite">{t.headline.text}.</strong>
+                {/* Au téléphone, la question du matin d'abord : pleut-il dans 1, 2 ou 3 h ? */}
+                {phone && <SoonCells t={t} now={now} big />}
                 {q.length > 0 && (
                     <div className="out-soon">
                         <div className="out-quarters" role="img" aria-label={t.soon.text ?? 'Les 2 prochaines heures'}>
@@ -274,6 +279,8 @@ function usePoll<T>(url: string) {
 /** Écran Dehors, face Jour : la réponse d'abord, l'heure par heure, la semaine, la tenue. */
 export function Outdoor() {
     const { data: t, error } = useTimeline();
+    const phone = useIsPhone();
+    const now = useClock().getTime();
     const { data } = usePoll<WeatherDetails>('/api/weather/details');
     const [sheet, setSheet] = useState<Sheet>(null);
     const outfit = useMemo(() => data?.outfits.find((o) => !o.past) ?? null, [data]);
@@ -287,7 +294,7 @@ export function Outdoor() {
             {t && (
                 <div className="out-layout">
                     <div className="out-main">
-                        <Brief t={t} />
+                        <Brief t={t} phone={phone} now={now} />
                         {t.hours.length > 1 && <Hourly t={t} />}
                         {data && <DetailTiles data={data} open={setSheet} />}
                     </div>

@@ -1,0 +1,12 @@
+.soon-cells { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.soon-cell { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 14px; background: var(--h-surface-2); min-width: 0; }
+.soon-when { font-size: 12px; font-weight: 700; color: var(--h-muted); }
+.soon-cell strong { font-size: 15px; color: #e3f7b5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.soon-cell.wet { background: var(--h-cool-dim); }
+.soon-cell.wet strong, .soon-cell.wet .soon-when { color: var(--h-cool-text); }
+.soon-cells.big { gap: 8px; }
+.soon-cells.big .soon-cell { padding: 12px; border-radius: 18px; gap: 4px; background: var(--h-surface-2); }
+.soon-cells.big .soon-cell.wet { background: var(--h-cool-dim); }
+.soon-cells.big .soon-cell svg { color: var(--h-muted); }
+.soon-cells.big .soon-cell strong { font-size: 17px; color: var(--h-text); }
+.soon-cells.big .soon-cell.wet strong { color: var(--h-cool-text); }

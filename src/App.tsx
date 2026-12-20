@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { AppShell } from './components/shell/AppShell';
 import { Music } from './pages/Music';
+import { More } from './pages/More';
 import { Rules } from './pages/Rules';
 import { Remote } from './pages/Remote';
 import { Dashboard } from './pages/Dashboard';
@@ -44,6 +45,7 @@ function App() {
                     <Route path="/dehors/nuit" element={<OutdoorNight />} />
                     <Route path="/climate/weather" element={<Navigate to="/dehors" replace />} />
                     <Route path="/music" element={<Music />} />
+                    <Route path="/plus" element={<More />} />
                     <Route path="/agent" element={<Navigate to="/" replace />} />
                     <Route path="/settings" element={<Settings />} />
                     <Route path="/settings/widgets" element={<WidgetSettings />} />
