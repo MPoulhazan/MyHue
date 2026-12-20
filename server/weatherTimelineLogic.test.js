@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { clock, wetKind, amountText, headline, soonFrom, hoursFrom, markersFrom, daysFrom, buildTimeline } from './weatherTimelineLogic.js';
+import { clock, wetKind, amountText, headline, soonFrom, hoursFrom, markersFrom, daysFrom, buildTimeline, departBrief } from './weatherTimelineLogic.js';
 
 const H = 3600_000;
 const OFF = -5 * 3600; // Montréal en hiver
@@ -117,4 +117,32 @@ test('buildTimeline : assemble tout, température partagée', () => {
     assert.equal(t.days.length, 7);
     assert.equal(t.headline.tone, 'dry');
     assert.ok(t.markers.some((m) => m.kind === 'retour'));
+});
+
+test('departBrief : sec le matin, neige au retour, tenue réunie', () => {
+    const hours = [];
+    for (let h = 0; h < 24; h++) hours.push(h >= 16 && h <= 19 ? snowy(h, 0.8) : { ...dry(h, -6), feels: -11, wind: 15 });
+    const outfits = [
+        { day: 'today', moment: 'out', items: ['Manteau d’hiver', 'Tuque', 'Gants'], tip: null },
+        { day: 'today', moment: 'back', items: ['Manteau d’hiver', 'Bottes d’hiver'], tip: 'Neige au retour.' },
+        { day: 'tomorrow', moment: 'out', items: ['Parapluie'] },
+    ];
+    const b = departBrief({ forecast: { offsetSec: OFF, hours }, outfits, outings: [8, 17], now: at(7, 42) });
+    assert.equal(b.aller.label, 'Aller · 8 H');
+    assert.equal(b.aller.word, 'sec');
+    assert.equal(b.aller.detail, 'ressenti -11° · vent 15');
+    assert.equal(b.retour.word, 'neige 90 %');
+    assert.equal(b.retour.detail, '1 à 4 cm d’ici 20 h');
+    assert.equal(b.tag, 'Neige au retour');
+    assert.equal(b.tone, 'warn');
+    assert.deepEqual(b.items, ['Manteau d’hiver', 'Tuque', 'Gants', 'Bottes d’hiver']);
+    assert.equal(b.tip, 'Neige au retour.');
+    assert.equal(b.until, at(9));
+});
+
+test('departBrief : rien le week-end ni après le retour', () => {
+    const hours = Array.from({ length: 24 }, (_, h) => dry(h));
+    assert.equal(departBrief({ forecast: { offsetSec: OFF, hours }, now: at(7) - 2 * 24 * H }), null);
+    assert.equal(departBrief({ forecast: { offsetSec: OFF, hours }, now: at(18, 30) }), null);
+    assert.equal(departBrief({ forecast: { offsetSec: OFF, hours }, now: at(7) }).tag, 'Sec aller-retour');
 });

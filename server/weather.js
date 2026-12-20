@@ -303,7 +303,7 @@ function outfitFor(h) {
     };
 }
 
-function buildOutfits(forecast) {
+export function buildOutfits(forecast) {
     const { offsetSec, hours } = forecast;
     const today = localDay(Date.now(), offsetSec);
     const slots = [];

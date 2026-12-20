@@ -10,7 +10,7 @@
 export const RELEVANCES = ['alert', 'now', 'calm', 'hidden'];
 
 /** Ordre du registre : il départage deux widgets de même pertinence. */
-export const WIDGET_ORDER = ['guard', 'city', 'advent', 'veillee', 'cinema', 'camera', 'tonight', 'cooper', 'mail', 'music', 'house', 'moves', 'sky', 'journal'];
+export const WIDGET_ORDER = ['guard', 'city', 'leave', 'advent', 'veillee', 'cinema', 'camera', 'tonight', 'cooper', 'mail', 'music', 'house', 'moves', 'sky', 'journal'];
 
 /** Cooper reste toujours une carte : c'est le widget préféré de la maison. */
 export const DEFAULT_PINS = Object.fromEntries(WIDGET_ORDER.map((id) => [id, id === 'cooper' ? 'always' : 'auto']));
@@ -205,6 +205,29 @@ export function movesRelevance(v, now = Date.now(), tz = TZ) {
     return state('moves', 'calm', n ? `${n} Communauto à ${ca.radiusM} m` : `aucune Communauto à ${ca.radiusM} m`, { form, until });
 }
 
+// ── Avant de partir : la météo de l'aller et du retour, le matin des jours de semaine ──
+
+const LEAVE_FROM = 5 * 60 + 30;
+
+/**
+ * En carte de 5 h 30 jusqu'à une heure après l'heure de départ ; caché le reste du temps.
+ * @param brief departBrief() de weatherTimelineLogic.js
+ * @param moves l'état du widget Déplacements : la carte le reprend pendant sa fenêtre
+ * @param commute la vue du trajet : son conseil s'affiche dans la carte autour du départ
+ */
+export function leaveRelevance(brief, moves = null, commute = null, now = Date.now(), tz = TZ) {
+    if (!brief || now >= brief.until) return state('leave', 'hidden', 'pas de sortie ce matin');
+    const m = localMinutes(now, tz);
+    if (m < LEAVE_FROM) {
+        const start = now - (now % 60_000) + (LEAVE_FROM - m) * 60_000;
+        return state('leave', 'hidden', 'trop tôt', { until: start });
+    }
+    const trip = moves && moves.relevance !== 'hidden'
+        ? { form: moves.form ?? null, summary: moves.summary, text: leaving(commute) ? commute.text || null : null }
+        : null;
+    return state('leave', 'now', firstLower(brief.tag), { until: brief.until, brief, trip });
+}
+
 // ── Mise en page ─────────────────────────────────────────────────────────────
 
 const RANK = { alert: 0, now: 1, calm: 2, hidden: 3 };
@@ -237,12 +260,17 @@ export function arrange(states, pins = {}, max = MAX_CARDS) {
 
 /**
  * La liste complète servie par /api/home-feed.
- * @param d { guard, city, advent, veillee, cooper, mail, music, playing, sensors, commute, bixi, communauto, sky, journalCount }
+ * @param d { guard, city, leave, advent, veillee, cooper, mail, music, playing, sensors, commute, bixi, communauto, sky, journalCount }
  */
 export function buildFeed(d, pins = {}, now = Date.now(), tz = TZ) {
+    let moves = movesRelevance({ commute: d.commute, bixi: d.bixi, city: d.city, communauto: d.communauto }, now, tz);
+    const leave = leaveRelevance(d.leave, moves, d.commute, now, tz);
+    // Le matin, « Avant de partir » reprend le trajet : Déplacements redevient une pastille (sauf une Communauto bloquée)
+    if (leave.relevance === 'now' && moves.relevance === 'now') moves = { ...moves, relevance: 'calm' };
     const states = [
         guardRelevance(d.guard, now),
         cityRelevance(d.city),
+        leave,
         adventRelevance(d.advent),
         veilleeRelevance(d.veillee, d.veillee?.season),
         cinemaRelevance(d.cinema),
@@ -252,7 +280,7 @@ export function buildFeed(d, pins = {}, now = Date.now(), tz = TZ) {
         mailRelevance(d.mail),
         musicRelevance(d.music, d.playing, now, tz),
         houseRelevance(d.sensors),
-        movesRelevance({ commute: d.commute, bixi: d.bixi, city: d.city, communauto: d.communauto }, now, tz),
+        moves,
         skyRelevance(d.sky, now, tz),
         journalRelevance(d.journalCount),
     ];
@@ -271,6 +299,7 @@ export function buildFeed(d, pins = {}, now = Date.now(), tz = TZ) {
 }
 
 const BRIEF = { guard: 'Alarme', cooper: 'Cooper', house: 'Maison', moves: 'Déplacements' };
+// « Avant de partir » n'y est pas : le briefing a déjà sa phrase météo
 
 /**
  * Phrase du briefing : ce que « Maintenant » montre d'urgent et que le briefing ne dit pas

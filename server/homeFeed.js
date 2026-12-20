@@ -25,6 +25,8 @@ import * as briefing from './briefing.js';
 import { getSensors } from './sensors.js';
 import { getSky } from './astro.js';
 import { buildFeed, feedBriefingLine } from './homeFeedLogic.js';
+import { getForecast, buildOutfits, weatherOutings } from './weather.js';
+import { departBrief } from './weatherTimelineLogic.js';
 
 const TZ = process.env.TZ || 'America/Toronto';
 /** Trois écrans relisent la liste : on ne recalcule pas le trajet plus souvent que ça */
@@ -67,6 +69,11 @@ async function gather() {
         bixi: bixiView,
         communauto: communautoView,
         sky,
+        // La météo de l'aller et du retour : la carte « Avant de partir » du matin
+        leave: await safe(async () => {
+            const forecast = await getForecast();
+            return departBrief({ forecast, outfits: buildOutfits(forecast), outings: weatherOutings() });
+        }),
         // Ce que montre la carte Journal : les derniers évènements, sans les échanges avec l'assistant
         journalCount: (journal.list({ limit: 40 }) || []).filter((e) => e.kind !== 'agent').length,
     };

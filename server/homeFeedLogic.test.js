@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {
     arrange, cityRelevance, cooperRelevance, houseRelevance,
     journalRelevance, mailRelevance, movesForm, movesRelevance, musicRelevance, skyRelevance,
-    buildFeed, feedBriefingLine, guardRelevance, nextAt,
+    buildFeed, feedBriefingLine, guardRelevance, nextAt, leaveRelevance,
 } from './homeFeedLogic.js';
 
 const s = (id, relevance) => ({ id, relevance, summary: '' });
@@ -220,4 +220,27 @@ test('feedBriefingLine : l’urgent seulement, pas ce que le briefing dit déjà
     ];
     assert.equal(feedBriefingLine({ items }), 'À voir sur l’écran : Déplacements, BIXI, 15 min.');
     assert.equal(feedBriefingLine({ items: [] }), null);
+});
+
+test('leaveRelevance : en carte de 5 h 30 à une heure après le départ, reprend le trajet', () => {
+    const brief = { tag: 'Neige au retour', until: at(9, 5, 0) };
+    const moves = { id: 'moves', relevance: 'now', summary: 'BIXI, 14 min', form: 'trip' };
+    const commute = { enabled: true, configured: true, phase: 'soon', text: 'Camille : BIXI, pars à 8 h 05.' };
+    same(leaveRelevance(brief, moves, commute, at(7)), { relevance: 'now', summary: 'neige au retour', until: at(9, 5, 0) });
+    assert.deepEqual(leaveRelevance(brief, moves, commute, at(7)).trip, { form: 'trip', summary: 'BIXI, 14 min', text: 'Camille : BIXI, pars à 8 h 05.' });
+    same(leaveRelevance(brief, moves, null, at(5, 5, 0)), { relevance: 'hidden', until: at(5, 5, 30) });
+    same(leaveRelevance(brief, moves, null, at(9, 5, 1)), { relevance: 'hidden' });
+    same(leaveRelevance(null, moves, null, at(7)), { relevance: 'hidden' });
+});
+
+test('buildFeed : le matin, Avant de partir prend la carte et Déplacements passe en pastille', () => {
+    const c = { enabled: true, configured: true, phase: 'soon', best: { title: 'BIXI', minutes: 14 }, plan: { kind: 'work', from: '08:00', to: '09:00' }, text: 'BIXI conseillé' };
+    const feed = buildFeed({
+        guard: { mode: null, events: [] }, city: null, cooper: null, mail: null, music: null, playing: false, sensors: [],
+        commute: c, bixi: bixiOn, communauto: idle, sky: null, journalCount: 0,
+        leave: { tag: 'Sec aller-retour', until: at(9, 5, 0) },
+    }, {}, at(7, 5, 30));
+    assert.ok(feed.cards.includes('leave'));
+    assert.ok(!feed.cards.includes('moves'));
+    assert.equal(feed.items.find((i) => i.id === 'leave').trip.text, 'BIXI conseillé');
 });

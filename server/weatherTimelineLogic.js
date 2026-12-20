@@ -229,3 +229,67 @@ export const buildTimeline = ({ forecast, current = null, outings = [], now = Da
         days: daysFrom(forecast.days || [], now, off),
     };
 };
+
+// ── « Avant de partir » : la carte du matin de l'accueil ─────────────────────
+
+const LEG_WORD = { rain: 'pluie', snow: 'neige', ice: 'verglas' };
+
+/** Une sortie (aller ou retour) : température, ressenti, vent, et ce qui tombe. */
+const legOf = (h, label, offsetSec) => {
+    const kind = likelyWet(h) ? wetKind(h) : null;
+    return {
+        ts: h.ts,
+        label: `${label} · ${clock(h.ts, offsetSec).toUpperCase()}`,
+        temp: Math.round(h.temp),
+        feels: h.feels == null ? null : Math.round(h.feels),
+        wind: Math.round(h.wind ?? 0),
+        kind,
+        rainProb: h.rainProb ?? 0,
+        word: kind ? `${LEG_WORD[kind]} ${h.rainProb ?? 0} %` : 'sec',
+    };
+};
+
+/**
+ * Météo à l'aller et au retour d'un jour de semaine, tenue et étiquette (« Neige au retour »).
+ * null le week-end, ou quand l'heure de retour est passée.
+ * @param outings heures locales [aller, retour], ex. [8, 17]
+ * @param outfits buildOutfits() de weather.js (day 'today', moment 'out' | 'back')
+ */
+export const departBrief = ({ forecast, outfits = [], outings = [8, 17], now = Date.now() }) => {
+    const off = forecast?.offsetSec ?? 0;
+    const hours = forecast?.hours || [];
+    const day = localDayStart(now, off);
+    const wd = weekday(day + 12 * HOUR, off);
+    if (wd < 1 || wd > 5 || outings.length < 2) return null;
+    const at = (hour) => hours.find((h) => h.ts === day + hour * HOUR);
+    const out = at(outings[0]);
+    const back = at(outings[1]);
+    if (!out || !back || back.ts + HOUR <= now) return null;
+    const aller = legOf(out, 'Aller', off);
+    const retour = legOf(back, 'Retour', off);
+    // Ce qui tombe pendant et après le retour : la quantité jusqu'à la fin de l'averse
+    if (retour.kind) {
+        const run = [];
+        for (const h of hours.filter((x) => x.ts >= back.ts)) {
+            if (!wetKind(h)) break;
+            run.push(h);
+        }
+        const end = run.length ? run[run.length - 1].ts + HOUR : back.ts + HOUR;
+        retour.detail = `${amountText(retour.kind, run)} d’ici ${clock(end, off)}`;
+    } else {
+        retour.detail = retour.feels != null ? `ressenti ${retour.feels}° · vent ${retour.wind}` : `vent ${retour.wind}`;
+    }
+    aller.detail = aller.kind ? `${amountText(aller.kind, [out])} vers ${clock(out.ts, off)}` : aller.feels != null ? `ressenti ${aller.feels}° · vent ${aller.wind}` : `vent ${aller.wind}`;
+
+    let tag;
+    let tone;
+    if (aller.kind && retour.kind) { tag = `${cap(LEG_WORD[aller.kind])} à l’aller et au retour`; tone = 'warn'; }
+    else if (retour.kind) { tag = `${cap(LEG_WORD[retour.kind])} au retour`; tone = 'warn'; }
+    else if (aller.kind) { tag = `${cap(LEG_WORD[aller.kind])} à l’aller`; tone = 'warn'; }
+    else { tag = 'Sec aller-retour'; tone = 'ok'; }
+
+    const mine = outfits.filter((o) => o.day === 'today');
+    const items = [...new Set(mine.flatMap((o) => o.items || []))].slice(0, 5);
+    const tip = mine.map((o) => o.tip).find(Boolean) ?? null;
+    return { aller, retour, tag, tone, items, tip, departAt: out.ts, until: out.ts + HOUR };
+};
