@@ -381,13 +381,30 @@ router.get('/api/cooper/seen.jpg', (_req, res) => {
     res.sendFile(p, { headers: { 'Cache-Control': 'no-store' } });
 });
 
-// Clips des alertes (7 jours) et essai de la rafale
-router.get('/api/camera/clips', (_req, res) => res.json({ clips: cameraWatch.listClips() }));
+// Photos et clips (alertes et pris à la main, 7 jours sauf « à garder ») et essai de la rafale
+router.get('/api/camera/clips', (_req, res) => res.json({ clips: cameraWatch.listClips(), recording: cameraWatch.recordingView() }));
 router.get('/api/camera/clips/:file', (req, res) => {
     const m = /^(\d{13})\.(mp4|jpg)$/.exec(req.params.file);
     const p = m && cameraWatch.clipPath(m[1], m[2]);
     if (!p) return res.status(404).json({ error: 'clip introuvable' });
+    // ?dl=1 : téléchargement avec un nom lisible
+    if (req.query.dl) res.attachment(cameraWatch.downloadName(m[1], m[2]));
     res.sendFile(p, { headers: { 'Cache-Control': 'private, max-age=3600' } });
+});
+const cameraError = (res, e) => res.status(e.status || 500).json({ error: e.message });
+router.post('/api/camera/photo', async (req, res) => {
+    try { res.json({ item: await cameraWatch.takePhoto({ send: Boolean(req.body?.send) }), clips: cameraWatch.listClips() }); } catch (e) { cameraError(res, e); }
+});
+router.post('/api/camera/record', async (_req, res) => {
+    try { res.json({ item: await cameraWatch.recordManual(), clips: cameraWatch.listClips() }); } catch (e) { cameraError(res, e); }
+});
+router.post('/api/camera/clips/:id/keep', (req, res) => {
+    const item = cameraWatch.setKeep(req.params.id, req.body?.keep !== false);
+    if (!item) return res.status(404).json({ error: 'introuvable' });
+    res.json({ item, clips: cameraWatch.listClips() });
+});
+router.post('/api/camera/clips/:id/send', async (req, res) => {
+    try { res.json({ ok: await cameraWatch.sendToTelegram(req.params.id) }); } catch (e) { cameraError(res, e); }
 });
 router.delete('/api/camera/clips/:id', (req, res) => res.json({ ok: cameraWatch.deleteClip(req.params.id), clips: cameraWatch.listClips() }));
 router.post('/api/camera/test', (_req, res) => {

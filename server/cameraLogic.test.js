@@ -70,6 +70,10 @@ test('cameraCommand', () => {
     assert.equal(cameraCommand('la caméra est allumée ?'), 'status');
     assert.equal(cameraCommand('est-ce que la caméra filme'), 'status');
     assert.equal(cameraCommand('coupe la lumière'), null);
+    assert.equal(cameraCommand('prends une photo du salon'), 'photo');
+    assert.equal(cameraCommand('Jean-Claude, fais une photo avec la caméra'), 'photo');
+    assert.equal(cameraCommand('envoie-moi une photo du salon'), 'photo');
+    assert.equal(cameraCommand('prends une photo'), null);
 });
 
 test('expiredClips : plus d’une semaine', () => {
@@ -102,4 +106,14 @@ test('cooperMessage : ce qu’on dit à Cooper', async () => {
     assert.equal(cooperMessage('dis a cooper « sois sage »'), 'Sois sage');
     assert.equal(cooperMessage('Cooper a mangé ?'), null);
     assert.equal(cooperMessage('dis à Cooper'), null);
+});
+
+test('expiredClips : ceux marqués à garder restent', async () => {
+    const now = 10 * CLIP_KEEP_MS;
+    assert.equal(expiredClips([{ at: 0, keep: true }, { at: 0 }], now).length, 1);
+});
+
+test('mediaFileName', async () => {
+    const { mediaFileName } = await import('./cameraLogic.js');
+    assert.equal(mediaFileName(Date.UTC(2026, 11, 20, 19, 5), 'jpg', 'America/Toronto'), 'salon-2026-12-20-14h05.jpg');
 });

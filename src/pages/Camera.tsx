@@ -8,12 +8,12 @@ import type { CameraView } from '../components/camera/CameraCard';
 import { cameraState, errorOf, useCameraPower } from '../components/camera/cameraState';
 import { CameraStage } from '../components/camera/CameraStage';
 import { CameraTalk } from '../components/camera/CameraTalk';
-import { CameraClips } from '../components/camera/CameraClips';
+import { CameraGallery } from '../components/camera/CameraGallery';
 import '../components/camera/Camera.css';
 import './Dashboard.css';
 
 /** Réglages : la veille automatique et ce qu'il faut savoir. */
-function CameraSettings({ view }: { view: CameraView }) {
+function CameraSettings({ view, onTested }: { view: CameraView; onTested: () => void }) {
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const toggle = async () => {
@@ -26,6 +26,18 @@ function CameraSettings({ view }: { view: CameraView }) {
             setError(errorOf(e, 'Réglage impossible pour l’instant'));
         } finally {
             setBusy(false);
+        }
+    };
+    const [note, setNote] = useState<string | null>(null);
+    const awake = view.online && view.asleep === false;
+    const test = async () => {
+        setNote(null);
+        try {
+            await axios.post('/api/camera/test');
+            setNote('Essai lancé : deux photos puis un clip de 15 s arrivent sur Telegram. Le clip apparaîtra dans « Photos et clips ».');
+            setTimeout(onTested, 40_000);
+        } catch (e) {
+            setNote(errorOf(e, 'Essai impossible'));
         }
     };
     return (
@@ -46,9 +58,12 @@ function CameraSettings({ view }: { view: CameraView }) {
             <ul className="camera-facts">
                 <li>Débranchée, elle disparaît de l’accueil et revient toute seule (vérifié toutes les 5 min).</li>
                 <li>Réveillée pendant que vous êtes là, elle se rendort au bout de 10 min.</li>
-                <li>À la voix : « coupe la caméra », « rallume la caméra », « la caméra est allumée ? ».</li>
+                <li>Alerte (porte ou mouvement pendant la garde, fumée, fuite) : si elle veille, deux photos et un clip de 15 s partent sur Telegram. En veille, rien.</li>
+                <li>Photos et clips sont effacés au bout de 7 jours, sauf ceux marqués « Garder ».</li>
+                <li>À la voix : « prends une photo du salon », « coupe la caméra », « rallume la caméra », « la caméra est allumée ? ».</li>
             </ul>
-            {error && <p className="wcard-line camera-note">{error}</p>}
+            {awake && <button type="button" className="camera-btn camera-test" onClick={test}><Icon name="bolt" size={18} strokeWidth={2} /> Faire un essai d’alerte</button>}
+            {(error || note) && <p className="wcard-line camera-note">{error || note}</p>}
         </section>
     );
 }
@@ -74,6 +89,8 @@ export function Camera() {
     const view = cameraPoll.use();
     const { power, busy, error } = useCameraPower();
     const [live, setLive] = useState(false);
+    const [mediaVersion, setMediaVersion] = useState(0);
+    const bump = useCallback(() => setMediaVersion((v) => v + 1), []);
     const onLive = useCallback((l: boolean) => setLive(l), []);
 
     if (!view) return <div className="home cam-page"><h1>Caméra · salon</h1></div>;
@@ -102,7 +119,7 @@ export function Camera() {
             )} />
         );
     } else {
-        stage = <CameraStage onLive={onLive} />;
+        stage = <CameraStage onLive={onLive} onCaptured={bump} />;
     }
 
     return (
@@ -138,8 +155,8 @@ export function Camera() {
             </div>
 
             <div className="cam-lower">
-                <section className="card cam-box"><CameraClips canTest={awake} /></section>
-                <CameraSettings view={view} />
+                <section className="card cam-box"><CameraGallery version={mediaVersion} /></section>
+                <CameraSettings view={view} onTested={bump} />
             </div>
         </div>
     );

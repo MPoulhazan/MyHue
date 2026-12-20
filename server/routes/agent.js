@@ -24,6 +24,7 @@ import { veilleeCommand } from '../veilleeLogic.js';
 import { fireplaceCommand, effectCommand, cinemaCommand } from '../fireplaceLogic.js';
 import * as cinema from '../cinema.js';
 import * as camera from '../camera.js';
+import * as cameraWatch from '../cameraWatch.js';
 import { cameraCommand, cooperMessage } from '../cameraLogic.js';
 import * as fireplace from '../fireplace.js';
 import * as noel from '../noel.js';
@@ -141,6 +142,13 @@ router.post('/api/agent', async (req, res) => {
 
         // Niveau 0 : « coupe la caméra », « rallume la caméra », « la caméra est allumée ? »
         const cameraCmd = cameraCommand(message);
+        // « Prends une photo du salon » : rangée dans l'écran Caméra et envoyée sur Telegram
+        if (cameraCmd === 'photo') {
+            const speech = await cameraWatch.takePhoto({ send: true, reason: 'photo demandée à la voix' })
+                .then(() => 'Photo du salon prise. Je te l’envoie sur Telegram, et elle est rangée dans l’écran Caméra.')
+                .catch((e) => `Pas de photo : ${e.message.charAt(0).toLowerCase()}${e.message.slice(1)}.`);
+            return res.json({ message: speech, actions: [], actionResults: [], tier: 'local', intent: 'camera-photo' });
+        }
         if (cameraCmd) {
             const speech = await camera.voiceAnswer(cameraCmd).catch((e) => `Je n’ai pas pu régler la caméra : ${e.message}.`);
             return res.json({ message: speech, actions: [], actionResults: [], tier: 'local', intent: 'camera' });

@@ -5,7 +5,8 @@
  *   fuite qui commence → si la caméra veille (allumée), une photo tout de suite sur Telegram, une
  *   2e 5 s plus tard, puis un clip de 15 s. Caméra en veille (quelqu'un est là, ou coupée à la
  *   main) : rien, la vie privée passe d'abord.
- * - Les clips sont gardés 7 jours dans /data/camera-clips (visibles dans la carte Caméra).
+ * - Les clips sont gardés 7 jours dans /data/camera-clips (visibles dans l'écran Caméra), avec les
+ *   photos et clips pris à la main ; « à garder » les sort du ménage.
  * - Mode vacances : une photo du salon à midi, avec la température et l'état de la maison.
  *
  * Automatismes intégrés « camera.alert » et « camera.daily » : coupables dans Réglages › Automatismes.
@@ -20,7 +21,7 @@ import * as notifier from './notifier.js';
 import * as journal from './journal.js';
 import { getSensors } from './sensors.js';
 import { indoorClimate } from './sensorRoles.js';
-import { alertReason, expiredClips, dailyPhotoDue, localClock, ALERT_GAP_MS } from './cameraLogic.js';
+import { alertReason, expiredClips, dailyPhotoDue, localClock, mediaFileName, ALERT_GAP_MS, MANUAL_CLIP_SECONDS } from './cameraLogic.js';
 
 const TZ = process.env.TZ || 'America/Toronto';
 const CLIPS_DIR = join(DATA_DIR, 'camera-clips');
@@ -39,14 +40,92 @@ const ensureDir = () => { if (!existsSync(CLIPS_DIR)) mkdirSync(CLIPS_DIR, { rec
 
 // ── Clips ────────────────────────────────────────────────────────────────────
 
-/** Les clips gardés, du plus récent au plus ancien : [{ id, at, reason }] */
+/**
+ * Les clips et photos gardés, du plus récent au plus ancien :
+ * [{ id, at, kind: 'clip' | 'photo', source: 'alert' | 'manual', reason, seconds?, keep? }]
+ */
 export function listClips() {
     if (!existsSync(CLIPS_DIR)) return [];
     return readdirSync(CLIPS_DIR)
         .filter((f) => f.endsWith('.json'))
         .map((f) => { try { return JSON.parse(readFileSync(join(CLIPS_DIR, f), 'utf8')); } catch { return null; } })
-        .filter((c) => c && existsSync(join(CLIPS_DIR, `${c.id}.mp4`)))
+        .filter(Boolean)
+        .map((c) => ({ kind: 'clip', source: 'alert', ...c }))
+        .filter((c) => existsSync(join(CLIPS_DIR, `${c.id}.${c.kind === 'photo' ? 'jpg' : 'mp4'}`)))
         .sort((a, b) => b.at - a.at);
+}
+
+const readMeta = (id) => {
+    try { return JSON.parse(readFileSync(join(CLIPS_DIR, `${id}.json`), 'utf8')); } catch { return null; }
+};
+const writeMeta = (meta) => writeFileSync(join(CLIPS_DIR, `${meta.id}.json`), JSON.stringify(meta));
+
+/** Nom de fichier pour un téléchargement. */
+export const downloadName = (id, ext) => mediaFileName(Number(id), ext, TZ);
+
+/** Marque un clip ou une photo « à garder » (plus effacé au bout de 7 jours), ou l'enlève. */
+export function setKeep(id, keep) {
+    if (!/^\d{13}$/.test(String(id))) return null;
+    const meta = readMeta(id);
+    if (!meta) return null;
+    writeMeta({ ...meta, keep: Boolean(keep) });
+    return listClips().find((c) => c.id === String(id)) || null;
+}
+
+/** Envoie un clip ou une photo sur Telegram. */
+export async function sendToTelegram(id) {
+    const item = listClips().find((c) => c.id === String(id));
+    if (!item) throw Object.assign(new Error('introuvable'), { status: 404 });
+    const data = readFileSync(join(CLIPS_DIR, `${item.id}.${item.kind === 'photo' ? 'jpg' : 'mp4'}`));
+    const ok = await notifier.sendMedia({ kind: item.kind === 'photo' ? 'photo' : 'video', data, caption: `${item.kind === 'photo' ? '📷' : '🎬'} Salon, ${hm(item.at)} — ${item.reason}`, silent: true });
+    if (!ok) throw Object.assign(new Error('Telegram n’a pas pu l’envoyer'), { status: 502 });
+    return true;
+}
+
+const awakeOrThrow = () => {
+    const v = camera.getView();
+    if (!v.online) throw Object.assign(new Error('La caméra est débranchée'), { status: 409 });
+    if (v.asleep !== false) throw Object.assign(new Error('La caméra est en veille : réveille-la d’abord'), { status: 409 });
+};
+
+/** Photo prise à la main (écran Caméra, voix) : rangée avec les clips, envoyée sur Telegram si demandé. */
+export async function takePhoto({ send = false, reason = 'photo prise à la main' } = {}) {
+    awakeOrThrow();
+    const shot = await camera.snapshot();
+    const id = String(shot.at);
+    ensureDir();
+    writeFileSync(join(CLIPS_DIR, `${id}.jpg`), shot.jpeg);
+    writeMeta({ id, at: shot.at, kind: 'photo', source: 'manual', reason });
+    if (send) await notifier.sendMedia({ kind: 'photo', data: shot.jpeg, caption: `📷 Salon, ${hm(shot.at)}`, silent: true }).catch(() => false);
+    return listClips().find((c) => c.id === id);
+}
+
+let recording = null;
+/** Enregistrement à la main en cours : { since, seconds } ou null. */
+export const recordingView = () => (recording ? { since: recording.since, seconds: recording.seconds } : null);
+
+/** Clip de 30 s enregistré à la main : la requête attend la fin (≈ 30 à 40 s). Un seul à la fois. */
+export async function recordManual(seconds = MANUAL_CLIP_SECONDS) {
+    awakeOrThrow();
+    if (recording) return recording.promise;
+    const since = Date.now();
+    const promise = (async () => {
+        const first = await camera.snapshot().catch(() => null);
+        const mp4 = await camera.recordClip(seconds);
+        if (!mp4) throw Object.assign(new Error('Pas de vidéo de la caméra'), { status: 503 });
+        ensureDir();
+        const id = String(since);
+        writeFileSync(join(CLIPS_DIR, `${id}.mp4`), mp4);
+        if (first) writeFileSync(join(CLIPS_DIR, `${id}.jpg`), first.jpeg);
+        writeMeta({ id, at: since, kind: 'clip', source: 'manual', reason: 'clip enregistré à la main', seconds });
+        return listClips().find((c) => c.id === id);
+    })();
+    recording = { since, seconds, promise };
+    try {
+        return await promise;
+    } finally {
+        recording = null;
+    }
 }
 
 /** Chemin du fichier d'un clip (vidéo ou image), ou null. */
@@ -95,7 +174,7 @@ async function burst(reason) {
             ensureDir();
             writeFileSync(join(CLIPS_DIR, `${at}.mp4`), mp4);
             if (first) writeFileSync(join(CLIPS_DIR, `${at}.jpg`), first.jpeg);
-            writeFileSync(join(CLIPS_DIR, `${at}.json`), JSON.stringify({ id: String(at), at, reason, seconds: CLIP_SECONDS }));
+            writeMeta({ id: String(at), at, kind: 'clip', source: 'alert', reason, seconds: CLIP_SECONDS });
             await notifier.sendMedia({ kind: 'video', data: mp4, caption: `🎬 ${CLIP_SECONDS} s du salon (${hm(at)})`, silent: true, builtin: 'camera.alert' });
         }
         journal.log({ kind: 'automation', title: `Caméra du salon : photos${mp4 ? ' et clip' : ''} envoyés (${reason})`, data: { camera: 'alert', clip: mp4 ? String(at) : null } });

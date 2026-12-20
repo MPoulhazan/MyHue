@@ -61,10 +61,12 @@ const fold = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0
 
 /**
  * Commande vocale : 'off' (« coupe la caméra »), 'on' (« rallume la caméra »), 'status'
- * (« la caméra est allumée ? »), ou null.
+ * (« la caméra est allumée ? »), 'photo' (« prends une photo du salon »), ou null.
  */
 export function cameraCommand(text) {
     const t = fold(text);
+    // « Prends une photo du salon », « fais une photo avec la caméra »
+    if (/\b(prends?|prendre|fais|faire|envoie|envoyer|montre)\b.*\bphotos?\b/.test(t) && /\b(salon|camera)\b/.test(t)) return 'photo';
     if (!/\bcamera\b/.test(t)) return null;
     if (/\?|\best[- ]ce\b|\best (elle )?(allumee|eteinte|en veille|active)\b|\bon est filme/.test(t)) return 'status';
     if (/\b(coupe|eteins|eteint|desactive|arrete|stop|en veille|endors|ferme)\b/.test(t)) return 'off';
@@ -89,8 +91,17 @@ export const CLIP_KEEP_MS = 7 * 24 * 60 * 60_000;
 /** Une seule rafale (photos + clip) à la fois, et pas plus d'une par minute. */
 export const ALERT_GAP_MS = 60_000;
 
-/** Les clips trop vieux, à effacer. */
-export const expiredClips = (clips, now = Date.now()) => clips.filter((c) => now - c.at > CLIP_KEEP_MS);
+/** Les clips et photos trop vieux, à effacer (sauf ceux marqués « à garder »). */
+export const expiredClips = (clips, now = Date.now()) => clips.filter((c) => !c.keep && now - c.at > CLIP_KEEP_MS);
+
+/** Durée d'un clip enregistré à la main. */
+export const MANUAL_CLIP_SECONDS = 30;
+
+/** Nom de fichier lisible pour un téléchargement : salon-2026-12-20-14h55.jpg */
+export function mediaFileName(at, ext, tz = 'America/Toronto') {
+    const { date, min } = localClock(at, tz);
+    return `salon-${date}-${String(Math.floor(min / 60)).padStart(2, '0')}h${String(min % 60).padStart(2, '0')}.${ext}`;
+}
 
 /** Date locale AAAA-MM-JJ et minutes depuis minuit. */
 export function localClock(now, tz = 'America/Toronto') {

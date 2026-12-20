@@ -54,7 +54,61 @@ function CameraPad() {
  * Le salon en direct. Vidéo HEVC relayée par le Pi (/api/camera/live.mp4) ; un écran qui ne lit
  * pas le HEVC passe aux photos toutes les 2 s. Démonter l'image coupe le flux.
  */
-export function CameraStage({ onLive }: { onLive?: (live: boolean) => void }) {
+const RECORD_SECONDS = 30;
+const errorText = (e: unknown) => (axios.isAxiosError(e) ? (e.response?.data as { error?: string })?.error || 'pas de réponse' : 'pas de réponse');
+
+/** Bouton photo et bouton « Enregistrer 30 s », posés sur l'image. */
+function useCapture(onCaptured?: () => void) {
+    const [flash, setFlash] = useState(0);
+    const [toast, setToast] = useState<string | null>(null);
+    const [shooting, setShooting] = useState(false);
+    const [rec, setRec] = useState<{ since: number } | null>(null);
+    const [left, setLeft] = useState(RECORD_SECONDS);
+
+    useEffect(() => {
+        if (!toast) return;
+        const t = setTimeout(() => setToast(null), 3_000);
+        return () => clearTimeout(t);
+    }, [toast]);
+    useEffect(() => {
+        if (!rec) return;
+        const t = setInterval(() => setLeft(Math.max(0, RECORD_SECONDS - Math.floor((Date.now() - rec.since) / 1000))), 250);
+        return () => clearInterval(t);
+    }, [rec]);
+
+    const photo = async () => {
+        if (shooting) return;
+        setShooting(true);
+        setFlash((f) => f + 1);
+        try {
+            await axios.post('/api/camera/photo');
+            setToast('Photo gardée, plus bas dans « Photos et clips »');
+            onCaptured?.();
+        } catch (e) {
+            setToast(`Pas de photo : ${errorText(e)}`);
+        } finally {
+            setShooting(false);
+        }
+    };
+    const record = async () => {
+        if (rec) return;
+        setLeft(RECORD_SECONDS);
+        setRec({ since: Date.now() });
+        try {
+            await axios.post('/api/camera/record');
+            setToast(`Clip de ${RECORD_SECONDS} s gardé`);
+            onCaptured?.();
+        } catch (e) {
+            setToast(`Pas de clip : ${errorText(e)}`);
+        } finally {
+            setRec(null);
+        }
+    };
+    return { photo, record, flash, toast, shooting, rec, left };
+}
+
+export function CameraStage({ onLive, onCaptured }: { onLive?: (live: boolean) => void; onCaptured?: () => void }) {
+    const cap = useCapture(onCaptured);
     const video = useRef<HTMLVideoElement>(null);
     const [mode, setMode] = useState<Mode>('connecting');
     const [muted, setMuted] = useState(true);
@@ -102,7 +156,25 @@ export function CameraStage({ onLive }: { onLive?: (live: boolean) => void }) {
 
     return (
         <div className="camera-stage-wrap">
-            <ZoomStage live={live} sound={mode === 'video' ? { muted, toggle: () => setMuted((m) => !m) } : null}>
+            <ZoomStage live={live} sound={mode === 'video' ? { muted, toggle: () => setMuted((m) => !m) } : null}
+                overlay={live && (
+                    <>
+                        {cap.flash > 0 && <span key={cap.flash} className="camera-flash" aria-hidden="true" />}
+                        {cap.rec && <span className="camera-rec-pill" role="status"><i /> Enregistrement · 0:{String(cap.left).padStart(2, '0')}</span>}
+                        {cap.toast && <span className="camera-toast" role="status">{cap.toast}</span>}
+                    </>
+                )}
+                capture={(
+                    <div className="camera-shoot">
+                        <button type="button" className="camera-shutter" onClick={cap.photo} disabled={cap.shooting} aria-label="Prendre une photo">
+                            <Icon name="camera" size={22} strokeWidth={2} />
+                        </button>
+                        <button type="button" className={`camera-record${cap.rec ? ' on' : ''}`} onClick={cap.record} disabled={Boolean(cap.rec)}
+                            aria-label={cap.rec ? `Enregistrement en cours, encore ${cap.left} s` : `Enregistrer ${RECORD_SECONDS} s`}>
+                            <i />
+                        </button>
+                    </div>
+                )}>
                 {mode !== 'photos' && mode !== 'error' && (
                     <video ref={video} src="/api/camera/live.mp4" autoPlay playsInline muted={muted}
                         // Un flux sans fin ne démarre pas toujours seul : on lance la lecture nous-mêmes
@@ -163,7 +235,15 @@ const FS_PATH = { in: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5', out: 'M9 4v5H4M2
  * Le cadre de l'image : pincer ou molette pour zoomer (jusqu'à 4×), double toucher pour 2,5× / retour,
  * glisser pour se déplacer dans l'image agrandie. En plein écran, les boutons s'effacent au bout de 3 s.
  */
-function ZoomStage({ live, sound, children }: { live: boolean; sound: { muted: boolean; toggle: () => void } | null; children: ReactNode }) {
+function ZoomStage({ live, sound, overlay, capture, children }: {
+    live: boolean;
+    sound: { muted: boolean; toggle: () => void } | null;
+    /** Toujours visible (flash, enregistrement en cours, message) */
+    overlay?: ReactNode;
+    /** Boutons de prise, qui s'effacent avec les autres */
+    capture?: ReactNode;
+    children: ReactNode;
+}) {
     const box = useRef<HTMLDivElement>(null);
     const { full, enter, exit } = useFullscreen(box);
     const [view, setView] = useState<ZoomView>(NO_ZOOM);
@@ -293,8 +373,10 @@ function ZoomStage({ live, sound, children }: { live: boolean; sound: { muted: b
             onMouseMove={full ? poke : undefined}>
             <div className="camera-zoom" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.z})` }}>{children}</div>
             {live && <span className="camera-live-pill"><i /> En direct</span>}
+            {overlay}
             {live && <div className="camera-controls">
                 <CameraPad />
+                {capture}
                 {sound && (
                     <button type="button" className="camera-sound" onClick={sound.toggle} aria-pressed={!sound.muted}>
                         <Icon name="volume" size={18} strokeWidth={2} /> {sound.muted ? 'Écouter' : 'Couper le son'}

@@ -46,23 +46,8 @@
 .camera-toggle:disabled { opacity: 0.6; }
 .camera-facts { margin: 0; padding-left: 18px; display: grid; gap: 6px; color: var(--h-muted); font-size: 14px; line-height: 1.4; }
 
-/* Clips des alertes, dans le panneau de la carte */
 .camera-settings h3 { margin: 4px 0 0; font-size: 15px; color: var(--h-text); }
 .camera-settings-sheet { max-height: 88vh; overflow-y: auto; }
-.camera-clips { display: grid; gap: 10px; }
-.camera-clip-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
-.camera-clip-list li { display: grid; grid-template-columns: 128px 1fr auto; align-items: center; gap: 12px; }
-.camera-clip-list li.open { grid-template-columns: 1fr auto; }
-.camera-clip-list video { grid-column: 1 / -1; width: 100%; border-radius: 12px; background: #000; }
-.camera-clip-thumb {
-    position: relative; width: 128px; aspect-ratio: 16 / 9; padding: 0; border: 0; border-radius: 10px; overflow: hidden;
-    background: var(--h-surface-2); color: #fff; cursor: pointer; display: grid; place-items: center;
-}
-.camera-clip-thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.camera-clip-thumb svg { position: relative; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.6)); }
-.camera-clip-meta { display: grid; gap: 2px; min-width: 0; }
-.camera-clip-meta b { color: var(--h-text); font-size: 14px; }
-.camera-clip-meta small { color: var(--h-muted); font-size: 13px; }
 .camera-test { justify-self: start; }
 
 /* Parler à Cooper, sous le direct */
@@ -168,3 +153,74 @@
     .camera-stage:not(.full) .camera-fs { left: 8px; bottom: 8px; width: 38px; height: 38px; }
     .camera-stage:not(.full) .camera-sound { left: 54px; bottom: 8px; height: 38px; }
 }
+
+/* ── Prendre une photo, enregistrer 30 s (sur l'image) ─────────────────── */
+.camera-shoot { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); display: grid; gap: 10px; }
+.camera-shutter, .camera-record {
+    display: grid; place-items: center; width: 52px; height: 52px; padding: 0; border-radius: 50%; cursor: pointer;
+    border: 2px solid rgba(255, 255, 255, 0.85); background: rgba(0, 0, 0, 0.45); backdrop-filter: blur(4px); -webkit-tap-highlight-color: transparent;
+}
+.home .camera-shutter { color: #fff; }
+.camera-shutter:active, .camera-record:active { transform: scale(0.94); }
+.camera-shutter:disabled { opacity: 0.6; }
+.camera-record i { width: 20px; height: 20px; border-radius: 50%; background: #ff4d4d; transition: border-radius 0.2s, width 0.2s, height 0.2s; }
+.camera-record.on { border-color: #ff4d4d; }
+.camera-record.on i { width: 16px; height: 16px; border-radius: 4px; }
+.camera-flash { position: absolute; inset: 0; background: #fff; pointer-events: none; animation: camera-flash 0.45s ease-out forwards; }
+@keyframes camera-flash { from { opacity: 0.85; } to { opacity: 0; } }
+.camera-rec-pill {
+    position: absolute; top: 44px; right: 10px; display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px;
+    background: #c62828; color: #fff; font-size: 12px; font-weight: 800; font-variant-numeric: tabular-nums;
+}
+.camera-rec-pill i { width: 8px; height: 8px; border-radius: 50%; background: #fff; animation: camera-rec 1s ease-in-out infinite; }
+.camera-toast {
+    position: absolute; left: 50%; top: 52px; transform: translateX(-50%); max-width: calc(100% - 140px); padding: 8px 14px; border-radius: 12px;
+    background: rgba(0, 0, 0, 0.75); color: #fff; font-size: 14px; font-weight: 600; text-align: center; pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) { .camera-flash { animation-duration: 0.01s; } .camera-rec-pill i { animation: none; } }
+@media (max-width: 900px) {
+    .camera-stage:not(.full) .camera-shoot { left: 8px; gap: 6px; }
+    .camera-stage:not(.full) .camera-shutter, .camera-stage:not(.full) .camera-record { width: 40px; height: 40px; }
+    .camera-stage:not(.full) .camera-record i { width: 16px; height: 16px; }
+    .camera-stage:not(.full) .camera-toast { top: 40px; max-width: calc(100% - 110px); font-size: 13px; }
+    .camera-stage:not(.full) .camera-rec-pill { top: 36px; }
+}
+
+/* ── Photos et clips ────────────────────────────────────────────────────── */
+.camera-gallery { display: grid; gap: 12px; }
+.camera-gallery-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.camera-gallery h3 { margin: 0; font-size: 16px; color: var(--h-text); }
+.camera-filters { display: flex; gap: 6px; flex-wrap: wrap; }
+.camera-filters .camera-chip { min-height: 36px; padding: 0 12px; font-size: 13px; }
+.camera-chip.on { background: var(--h-accent); border-color: transparent; }
+.home .camera-chip.on { color: var(--h-on-accent); }
+.camera-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.camera-tile {
+    position: relative; display: block; width: 100%; aspect-ratio: 16 / 9; padding: 0; border: 0; border-radius: 12px; overflow: hidden;
+    background: var(--h-surface-2); cursor: pointer;
+}
+.camera-tile img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.camera-tile-play { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.7)); }
+.camera-tile-cap {
+    position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: center; gap: 5px; padding: 14px 8px 5px;
+    background: linear-gradient(transparent, rgba(0, 0, 0, 0.7)); color: #fff; font-size: 11px; font-weight: 700; text-align: left;
+}
+.camera-tile-cap i { font-style: normal; padding: 1px 6px; border-radius: 999px; background: #c62828; font-size: 10px; }
+@media (max-width: 900px) { .camera-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+.camera-viewer { width: min(1000px, 96vw); max-width: none; max-height: 94vh; overflow-y: auto; }
+.camera-viewer-stage { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 14px; overflow: hidden; background: #000; }
+.camera-viewer-stage img, .camera-viewer-stage video { width: 100%; height: 100%; object-fit: contain; display: block; }
+.camera-viewer-nav {
+    position: absolute; top: 50%; transform: translateY(-50%); display: grid; place-items: center; width: 44px; height: 44px; padding: 0;
+    border: none; border-radius: 50%; background: rgba(0, 0, 0, 0.5); color: #fff; cursor: pointer;
+}
+.camera-viewer-nav.prev { left: 10px; }
+.camera-viewer-nav.next { right: 10px; }
+.camera-viewer-meta { margin: 12px 0 0; color: var(--h-muted); font-size: 14px; }
+.camera-viewer-meta b { color: var(--h-text); }
+.camera-viewer-actions { margin-top: 12px; }
+a.camera-btn { text-decoration: none; }
+.camera-btn.on { background: var(--h-accent); color: var(--h-on-accent); border-color: transparent; }
+.camera-btn.danger { color: var(--h-bad-text, #ff8a80); }
+.camera-btn:disabled { opacity: 0.6; }
