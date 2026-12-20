@@ -19,16 +19,18 @@ import * as camera from './camera.js';
 import * as guard from './guard.js';
 import * as notifier from './notifier.js';
 import * as journal from './journal.js';
+import * as presence from './presence.js';
 import { getSensors } from './sensors.js';
 import { indoorClimate } from './sensorRoles.js';
-import { alertReason, expiredClips, dailyPhotoDue, localClock, mediaFileName, ALERT_GAP_MS, MANUAL_CLIP_SECONDS } from './cameraLogic.js';
+import { alertReason, expiredClips, dailyPhotoDue, localClock, mediaFileName, motionClipDue, motionLabel, overQuota, ALERT_GAP_MS, MANUAL_CLIP_SECONDS, MOTION_CLIP_SECONDS, MOTION_REASON } from './cameraLogic.js';
 
 const TZ = process.env.TZ || 'America/Toronto';
 const CLIPS_DIR = join(DATA_DIR, 'camera-clips');
 const STATE_FILE = dataFile('camera-watch.json');
 const CLIP_SECONDS = 15;
 
-let state = { lastDaily: null };
+// lastMotion : { at, label } du dernier clip sur mouvement · motionDay/motionCount : quota du jour
+let state = { lastDaily: null, lastMotion: null, motionDay: null, motionCount: 0 };
 try {
     if (existsSync(STATE_FILE)) state = { ...state, ...JSON.parse(readFileSync(STATE_FILE, 'utf8')) };
 } catch { /* défauts */ }
@@ -42,7 +44,7 @@ const ensureDir = () => { if (!existsSync(CLIPS_DIR)) mkdirSync(CLIPS_DIR, { rec
 
 /**
  * Les clips et photos gardés, du plus récent au plus ancien :
- * [{ id, at, kind: 'clip' | 'photo', source: 'alert' | 'manual', reason, seconds?, keep? }]
+ * [{ id, at, kind: 'clip' | 'photo', source: 'alert' | 'manual' | 'motion', label?, reason, seconds?, keep?, bytes? }]
  */
 export function listClips() {
     if (!existsSync(CLIPS_DIR)) return [];
@@ -146,7 +148,69 @@ export function deleteClip(id) {
 
 function purge() {
     for (const c of expiredClips(listClips())) deleteClip(c.id);
+    for (const c of overQuota(listClips())) deleteClip(c.id);
 }
+
+// ── Clips sur mouvement (maison vide) ────────────────────────────────────────
+
+let motionBusy = false;
+
+const motionToday = (now = Date.now()) => (state.motionDay === localClock(now, TZ).date ? state.motionCount : 0);
+
+/** Un mouvement vient d'être vu (cooperWatch.js) : faut-il en faire un clip ? */
+export function motionDue(now = Date.now()) {
+    const v = camera.getView();
+    return motionClipDue({
+        enabled: v.motionClips, anyoneHome: presence.anyoneHome(), online: v.online, asleep: v.asleep,
+        busy: busy || Boolean(recording) || motionBusy, last: state.lastMotion, today: motionToday(now),
+    }, now);
+}
+
+/**
+ * Clip de 20 s sur mouvement, maison vide. `shot` : la photo prise au mouvement (vignette) ;
+ * `vision` : la réponse du modèle de vision sur cette photo (promesse). Une personne : photo
+ * tout de suite puis le clip sur Telegram. Cooper ou rien de reconnu : rangé sans bruit.
+ */
+export async function motionClip(shot, vision) {
+    if (motionBusy) return null;
+    motionBusy = true;
+    const at = shot.at;
+    const id = String(at);
+    const date = localClock(at, TZ).date;
+    state.motionCount = state.motionDay === date ? state.motionCount + 1 : 1;
+    state.motionDay = date;
+    state.lastMotion = { at, label: 'motion' };
+    saveState();
+    try {
+        const clip = camera.recordClip(MOTION_CLIP_SECONDS);
+        const label = motionLabel(await Promise.resolve(vision).catch(() => null));
+        state.lastMotion = { at, label };
+        saveState();
+        if (label === 'person') {
+            await notifier.sendMedia({ kind: 'photo', data: shot.jpeg, caption: `🚶 Quelqu’un au salon, ${hm(at)}, alors que la maison est vide.`, builtin: 'camera.motion', detail: 'personne vue' });
+        }
+        const mp4 = await clip;
+        if (!mp4) return null;
+        ensureDir();
+        writeFileSync(join(CLIPS_DIR, `${id}.mp4`), mp4);
+        writeFileSync(join(CLIPS_DIR, `${id}.jpg`), shot.jpeg);
+        writeMeta({ id, at, kind: 'clip', source: 'motion', label, reason: MOTION_REASON[label], seconds: MOTION_CLIP_SECONDS, bytes: mp4.length + shot.jpeg.length });
+        if (label === 'person') {
+            await notifier.sendMedia({ kind: 'video', data: mp4, caption: `🎬 ${MOTION_CLIP_SECONDS} s du salon (${hm(at)})`, silent: true, builtin: 'camera.motion' });
+            journal.log({ kind: 'automation', title: 'Caméra du salon : quelqu’un vu alors que la maison est vide', data: { camera: 'motion', clip: id } });
+        }
+        purge();
+        return listClips().find((c) => c.id === id) || null;
+    } catch (err) {
+        console.warn('[Caméra] Clip sur mouvement :', err.message);
+        return null;
+    } finally {
+        motionBusy = false;
+    }
+}
+
+/** Pour l'écran Caméra : clips sur mouvement aujourd'hui, et le dernier. */
+export const motionView = () => ({ today: motionToday(), last: state.lastMotion });
 
 // ── Rafale ───────────────────────────────────────────────────────────────────
 

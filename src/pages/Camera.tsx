@@ -16,11 +16,11 @@ import './Dashboard.css';
 function CameraSettings({ view, onTested }: { view: CameraView; onTested: () => void }) {
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
-    const toggle = async () => {
+    const toggle = async (change: Partial<Pick<CameraView, 'autoSleep' | 'motionClips'>>) => {
         setBusy(true);
         setError(null);
         try {
-            const { data } = await axios.post<CameraView>('/api/camera/settings', { autoSleep: !view.autoSleep });
+            const { data } = await axios.post<CameraView>('/api/camera/settings', change);
             cameraPoll.publish(data);
         } catch (e) {
             setError(errorOf(e, 'Réglage impossible pour l’instant'));
@@ -50,15 +50,24 @@ function CameraSettings({ view, onTested }: { view: CameraView; onTested: () => 
                         <small>Elle ne filme pas du tout pendant que vous êtes à la maison, et se réveille quand l’appart se vide.</small>
                     </span>
                     <button type="button" className={`camera-toggle ${view.autoSleep ? 'on' : ''}`} role="switch" aria-checked={view.autoSleep}
-                        aria-label="Veille quand quelqu’un est là" disabled={busy} onClick={toggle}><i /></button>
+                        aria-label="Veille quand quelqu’un est là" disabled={busy} onClick={() => toggle({ autoSleep: !view.autoSleep })}><i /></button>
                 </div>
             ) : (
                 <p className="wcard-line">MyHue n’a pas encore la clé de la caméra : il ne regarde pas quand quelqu’un est là, mais ne peut pas la mettre en veille.</p>
             )}
+            <div className="camera-switch">
+                <span>
+                    <b>Clips sur mouvement, maison vide</b>
+                    <small>Un mouvement au salon fait un clip de 20 s. Une personne : photo et clip sur Telegram. Cooper : rangé sans bruit.</small>
+                </span>
+                <button type="button" className={`camera-toggle ${view.motionClips ? 'on' : ''}`} role="switch" aria-checked={view.motionClips}
+                    aria-label="Clips sur mouvement, maison vide" disabled={busy} onClick={() => toggle({ motionClips: !view.motionClips })}><i /></button>
+            </div>
             <ul className="camera-facts">
                 <li>Débranchée, elle disparaît de l’accueil et revient toute seule (vérifié toutes les 5 min).</li>
                 <li>Réveillée pendant que vous êtes là, elle se rendort au bout de 10 min.</li>
                 <li>Alerte (porte ou mouvement pendant la garde, fumée, fuite) : si elle veille, deux photos et un clip de 15 s partent sur Telegram. En veille, rien.</li>
+                <li>Clips sur mouvement : jamais quand quelqu’un est là, au plus 60 par jour, 1 min de calme entre deux (5 min si c’était Cooper), et pas plus de 2 Go en tout.</li>
                 <li>Photos et clips sont effacés au bout de 7 jours, sauf ceux marqués « Garder ».</li>
                 <li>À la voix : « prends une photo du salon », « coupe la caméra », « rallume la caméra », « la caméra est allumée ? ».</li>
             </ul>

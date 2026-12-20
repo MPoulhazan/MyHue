@@ -344,7 +344,7 @@ router.post('/api/camera/power', async (req, res) => {
     try { res.json(await camera.setManual(Boolean(req.body?.on))); homeFeed.invalidate(); } catch (e) { res.status(503).json({ error: e.message }); }
 });
 router.post('/api/camera/settings', async (req, res) => {
-    try { res.json(await camera.setAutoSleep(req.body?.autoSleep !== false)); homeFeed.invalidate(); } catch (e) { res.status(503).json({ error: e.message }); }
+    try { res.json(await camera.setSettings(req.body || {})); homeFeed.invalidate(); } catch (e) { res.status(503).json({ error: e.message }); }
 });
 // Tourner la caméra d'un pas
 router.post('/api/camera/move', async (req, res) => {
@@ -382,7 +382,7 @@ router.get('/api/cooper/seen.jpg', (_req, res) => {
 });
 
 // Photos et clips (alertes et pris à la main, 7 jours sauf « à garder ») et essai de la rafale
-router.get('/api/camera/clips', (_req, res) => res.json({ clips: cameraWatch.listClips(), recording: cameraWatch.recordingView() }));
+router.get('/api/camera/clips', (_req, res) => res.json({ clips: cameraWatch.listClips(), recording: cameraWatch.recordingView(), motion: cameraWatch.motionView() }));
 router.get('/api/camera/clips/:file', (req, res) => {
     const m = /^(\d{13})\.(mp4|jpg)$/.exec(req.params.file);
     const p = m && cameraWatch.clipPath(m[1], m[2]);

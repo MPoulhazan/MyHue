@@ -9,16 +9,27 @@ export interface Media {
     id: string;
     at: number;
     kind: 'clip' | 'photo';
-    source: 'alert' | 'manual';
+    source: 'alert' | 'manual' | 'motion';
+    /** Clip sur mouvement : ce que la caméra a reconnu */
+    label?: 'person' | 'cooper' | 'motion';
     reason: string;
     seconds?: number;
     /** Gardé au-delà de 7 jours */
     keep?: boolean;
 }
-type Filter = 'all' | 'photo' | 'clip' | 'alert';
+type Filter = 'all' | 'photo' | 'clip' | 'motion' | 'alert';
 const FILTERS: { id: Filter; label: string }[] = [
-    { id: 'all', label: 'Tout' }, { id: 'photo', label: 'Photos' }, { id: 'clip', label: 'Clips' }, { id: 'alert', label: 'Alertes' },
+    { id: 'all', label: 'Tout' }, { id: 'photo', label: 'Photos' }, { id: 'clip', label: 'Clips' }, { id: 'motion', label: 'Mouvement' }, { id: 'alert', label: 'Alertes' },
 ];
+const match = (c: Media, f: Filter) => f === 'all' || (f === 'alert' || f === 'motion' ? c.source === f : c.kind === f);
+/** Pastille sur la vignette */
+const badgeOf = (c: Media): { text: string; cls: string } | null => {
+    if (c.source === 'alert') return { text: 'Alerte', cls: 'alert' };
+    if (c.source !== 'motion') return null;
+    if (c.label === 'person') return { text: 'Personne', cls: 'alert' };
+    if (c.label === 'cooper') return { text: 'Cooper', cls: 'cooper' };
+    return { text: 'Mouvement', cls: 'motion' };
+};
 
 const whenOf = (ts: number) => {
     const d = new Date(ts);
@@ -105,7 +116,7 @@ function Viewer({ items, index, onIndex, onChange, onClose }: {
 }
 
 /**
- * Photos et clips du salon : ceux des alertes et ceux pris à la main. Gardés 7 jours sur le Pi,
+ * Photos et clips du salon : alertes, mouvements maison vide et ceux pris à la main. Gardés 7 jours sur le Pi,
  * sauf ceux marqués « Garder ». `version` change à chaque nouvelle prise : on recharge.
  */
 export function CameraGallery({ version = 0 }: { version?: number }) {
@@ -122,7 +133,7 @@ export function CameraGallery({ version = 0 }: { version?: number }) {
         return () => { alive = false; };
     }, [version]);
 
-    const shown = (clips ?? []).filter((c) => filter === 'all' || (filter === 'alert' ? c.source === 'alert' : c.kind === filter));
+    const shown = (clips ?? []).filter((c) => match(c, filter));
 
     return (
         <section className="camera-gallery" aria-label="Photos et clips">
@@ -145,7 +156,7 @@ export function CameraGallery({ version = 0 }: { version?: number }) {
                                 <img src={`/api/camera/clips/${c.id}.jpg`} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.visibility = 'hidden'; }} />
                                 {c.kind === 'clip' && <span className="camera-tile-play"><Icon name="play" size={20} strokeWidth={2.4} /></span>}
                                 <span className="camera-tile-cap">
-                                    {c.source === 'alert' && <i className="alert">Alerte</i>}
+                                    {(() => { const b = badgeOf(c); return b && <i className={b.cls}>{b.text}</i>; })()}
                                     {c.keep && <Icon name="pin" size={12} strokeWidth={2.4} />}
                                     {shortOf(c.at)}
                                 </span>

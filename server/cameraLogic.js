@@ -125,3 +125,56 @@ export function alertReason(e) {
     }
     return null;
 }
+
+// ── Clips sur mouvement, maison vide (cooperWatch.js → cameraWatch.js) ──────
+
+/** Durée d'un clip sur mouvement. */
+export const MOTION_CLIP_SECONDS = 20;
+/** Après un clip : 1 min de calme avant le suivant ; 5 min si ce n'était que Cooper. */
+export const MOTION_GAP_MS = 60_000;
+export const MOTION_GAP_COOPER_MS = 5 * 60_000;
+/** Au plus 60 clips sur mouvement par jour. */
+export const MOTION_PER_DAY = 60;
+/** Les clips sur mouvement ne prennent pas plus de 2 Go : les plus vieux partent d'abord. */
+export const MOTION_MAX_BYTES = 2 * 1024 ** 3;
+
+/**
+ * Faut-il enregistrer un clip sur ce mouvement ? Jamais quand quelqu'un est là (ou qu'on ne
+ * sait pas), ni caméra en veille, ni réglage coupé, ni pendant un autre enregistrement.
+ */
+export function motionClipDue({ enabled = true, anyoneHome = null, online = false, asleep = null, busy = false, last = null, today = 0 }, now = Date.now()) {
+    if (!enabled || anyoneHome !== false || !online || asleep !== false || busy) return false;
+    if (today >= MOTION_PER_DAY) return false;
+    if (last) {
+        const gap = last.label === 'cooper' ? MOTION_GAP_COOPER_MS : MOTION_GAP_MS;
+        if (now - last.at < gap) return false;
+    }
+    return true;
+}
+
+/** Ce que la vision a vu : 'person' passe avant 'cooper' ; 'motion' si rien de reconnu. */
+export function motionLabel(seen) {
+    if (seen?.person) return 'person';
+    if (seen?.dog) return 'cooper';
+    return 'motion';
+}
+
+/** Texte du clip dans la galerie et sur Telegram. */
+export const MOTION_REASON = { person: 'quelqu’un au salon, maison vide', cooper: 'Cooper bouge', motion: 'mouvement au salon' };
+
+/**
+ * Clips sur mouvement à effacer pour rester sous `maxBytes` : les plus vieux d'abord, jamais
+ * ceux marqués « à garder » ni les autres (alertes, à la main).
+ * @param items [{ id, at, source, keep, bytes }]
+ */
+export function overQuota(items, maxBytes = MOTION_MAX_BYTES) {
+    const motion = items.filter((c) => c.source === 'motion' && !c.keep).sort((a, b) => a.at - b.at);
+    let total = motion.reduce((s, c) => s + (c.bytes || 0), 0);
+    const out = [];
+    for (const c of motion) {
+        if (total <= maxBytes) break;
+        out.push(c);
+        total -= c.bytes || 0;
+    }
+    return out;
+}

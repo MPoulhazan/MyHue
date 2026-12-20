@@ -2,7 +2,7 @@
  * Cooper vu par la caméra du salon (lot 4), seulement quand la maison est vide et la caméra
  * allumée (jamais quand quelqu'un est là).
  *
- * Toutes les 30 s, une petite image (320 px) comparée à la précédente sur une grille de
+ * Toutes les 10 s, une petite image (320 px) comparée à la précédente sur une grille de
  * luminosité. Si quelque chose a bougé (pas juste la lumière), une photo est montrée au modèle
  * de vision de Groq : « un chien ? où ? que fait-il ? » (au plus une question toutes les 90 s).
  * Cooper vu : sa carte dit « Vu il y a 12 min sur le canapé, il dort », photo à l'appui.
@@ -13,6 +13,7 @@ import jpeg from 'jpeg-js';
 import { dataFile } from './dataDir.js';
 import { bus } from './events.js';
 import * as camera from './camera.js';
+import * as cameraWatch from './cameraWatch.js';
 import * as presence from './presence.js';
 import * as journal from './journal.js';
 import { groqClient, GROQ_API_KEY } from './llm.js';
@@ -20,9 +21,10 @@ import { grayGrid, changedFraction, classifyChange, parseVision, absenceSummary,
 
 const ENABLED = process.env.COOPER_WATCH !== 'false';
 const VISION_MODEL = process.env.GROQ_VISION_MODEL || 'qwen/qwen3.8-27b';
-const TICK_MS = 30_000;
+// Toutes les 10 s : les clips sur mouvement (cameraWatch.js) partent de ce même regard
+const TICK_MS = 10_000;
 const VISION_GAP_MS = 90_000;
-const VISION_PER_DAY = 300;
+const VISION_PER_DAY = 500;
 const SUMMARY_KEEP_MS = 3 * 3_600_000;
 const STATE_FILE = dataFile('cooper-seen.json');
 const PHOTO_FILE = dataFile('cooper-seen.jpg');
@@ -81,12 +83,17 @@ async function tick() {
         const grid = grayGrid(img.data, img.width, img.height);
         const change = prevGrid ? classifyChange(changedFraction(prevGrid, grid)) : null;
         prevGrid = grid;
-        if (change !== 'motion' || Date.now() - lastVision < VISION_GAP_MS) return;
+        if (change !== 'motion') return;
+        const clip = cameraWatch.motionDue();
+        if (!clip && Date.now() - lastVision < VISION_GAP_MS) return;
 
         lastVision = Date.now();
         const shot = await camera.snapshot().catch(() => null);
         if (!shot) return;
-        const seen = await askVision(shot.jpeg);
+        const vision = askVision(shot.jpeg);
+        // Le clip démarre tout de suite ; la vision dira ensuite si c'est Cooper ou quelqu'un
+        if (clip) cameraWatch.motionClip(shot, vision).catch(() => {});
+        const seen = await vision;
         save();
         if (!seen?.dog) return;
         state.seen = { at: shot.at, where: seen.where, doing: seen.doing };

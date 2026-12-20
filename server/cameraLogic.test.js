@@ -117,3 +117,46 @@ test('mediaFileName', async () => {
     const { mediaFileName } = await import('./cameraLogic.js');
     assert.equal(mediaFileName(Date.UTC(2026, 11, 20, 19, 5), 'jpg', 'America/Toronto'), 'salon-2026-12-20-14h05.jpg');
 });
+
+import { motionClipDue, motionLabel, overQuota, MOTION_GAP_MS, MOTION_GAP_COOPER_MS, MOTION_PER_DAY } from './cameraLogic.js';
+
+test('motionClipDue : seulement maison vide, caméra allumée, réglage actif', () => {
+    const ok = { enabled: true, anyoneHome: false, online: true, asleep: false };
+    assert.equal(motionClipDue(ok), true);
+    assert.equal(motionClipDue({ ...ok, anyoneHome: true }), false);
+    assert.equal(motionClipDue({ ...ok, anyoneHome: null }), false);
+    assert.equal(motionClipDue({ ...ok, asleep: true }), false);
+    assert.equal(motionClipDue({ ...ok, online: false }), false);
+    assert.equal(motionClipDue({ ...ok, enabled: false }), false);
+    assert.equal(motionClipDue({ ...ok, busy: true }), false);
+    assert.equal(motionClipDue({ ...ok, today: MOTION_PER_DAY }), false);
+});
+
+test('motionClipDue : 1 min de calme après un clip, 5 min si c’était Cooper', () => {
+    const ok = { enabled: true, anyoneHome: false, online: true, asleep: false };
+    const now = 10_000_000;
+    assert.equal(motionClipDue({ ...ok, last: { at: now - MOTION_GAP_MS + 1, label: 'motion' } }, now), false);
+    assert.equal(motionClipDue({ ...ok, last: { at: now - MOTION_GAP_MS, label: 'person' } }, now), true);
+    assert.equal(motionClipDue({ ...ok, last: { at: now - 2 * MOTION_GAP_MS, label: 'cooper' } }, now), false);
+    assert.equal(motionClipDue({ ...ok, last: { at: now - MOTION_GAP_COOPER_MS, label: 'cooper' } }, now), true);
+});
+
+test('motionLabel : une personne passe avant Cooper', () => {
+    assert.equal(motionLabel({ dog: true, person: true }), 'person');
+    assert.equal(motionLabel({ dog: true, person: false }), 'cooper');
+    assert.equal(motionLabel({ dog: false, person: false }), 'motion');
+    assert.equal(motionLabel(null), 'motion');
+});
+
+test('overQuota : les plus vieux clips sur mouvement partent, jamais les gardés ni les autres', () => {
+    const items = [
+        { id: 'a', at: 1, source: 'motion', bytes: 5 },
+        { id: 'b', at: 2, source: 'motion', bytes: 5, keep: true },
+        { id: 'c', at: 3, source: 'alert', bytes: 50 },
+        { id: 'd', at: 4, source: 'motion', bytes: 5 },
+        { id: 'e', at: 5, source: 'motion', bytes: 5 },
+    ];
+    assert.deepEqual(overQuota(items, 10).map((c) => c.id), ['a']);
+    assert.deepEqual(overQuota(items, 4).map((c) => c.id), ['a', 'd', 'e']);
+    assert.deepEqual(overQuota(items, 100), []);
+});

@@ -206,6 +206,8 @@
     background: linear-gradient(transparent, rgba(0, 0, 0, 0.7)); color: #fff; font-size: 11px; font-weight: 700; text-align: left;
 }
 .camera-tile-cap i { font-style: normal; padding: 1px 6px; border-radius: 999px; background: #c62828; font-size: 10px; }
+.camera-tile-cap i.cooper { background: #a86b1f; }
+.camera-tile-cap i.motion { background: rgba(255, 255, 255, 0.28); }
 @media (max-width: 900px) { .camera-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 .camera-viewer { width: min(1000px, 96vw); max-width: none; max-height: 94vh; overflow-y: auto; }

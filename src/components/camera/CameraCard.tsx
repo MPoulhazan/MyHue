@@ -19,6 +19,8 @@ export interface CameraView {
     canSleep: boolean;
     /** Veille quand quelqu'un est là, réveil maison vide */
     autoSleep: boolean;
+    /** Clips sur mouvement quand la maison est vide */
+    motionClips: boolean;
     /** Coupée à la main jusqu'au prochain retour */
     holdOff: boolean;
     /** Réveillée à la main jusqu'à (ms) */

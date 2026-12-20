@@ -38,8 +38,8 @@ const SNAPSHOT_TIMEOUT_MS = 20_000; // la première connexion P2P prend quelques
 const SNAPSHOT_REUSE_MS = 3_000;
 const FILE = dataFile('camera.json');
 
-// { autoSleep, holdOff, token } — le token ne sort jamais de ce fichier
-let config = { autoSleep: true, holdOff: false, token: null };
+// { autoSleep, holdOff, motionClips, token } — le token ne sort jamais de ce fichier
+let config = { autoSleep: true, holdOff: false, motionClips: true, token: null };
 try {
     if (existsSync(FILE)) config = { ...config, ...JSON.parse(readFileSync(FILE, 'utf8')) };
 } catch (err) {
@@ -199,6 +199,7 @@ export const getView = () => ({
     asleep: power === null ? null : power === 'off',
     canSleep: Boolean(config.token),
     autoSleep: config.autoSleep,
+    motionClips: config.motionClips !== false,
     holdOff: config.holdOff,
     wakeUntil: wakeUntil && wakeUntil > Date.now() ? wakeUntil : null,
     checkedAt,
@@ -228,8 +229,10 @@ export async function setManual(on) {
     return getView();
 }
 
-export async function setAutoSleep(enabled) {
-    config.autoSleep = Boolean(enabled);
+/** Réglages de l'écran Caméra : { autoSleep?, motionClips? }. */
+export async function setSettings({ autoSleep, motionClips } = {}) {
+    if (typeof autoSleep === 'boolean') config.autoSleep = autoSleep;
+    if (typeof motionClips === 'boolean') config.motionClips = motionClips;
     save();
     await reconcile();
     return getView();
