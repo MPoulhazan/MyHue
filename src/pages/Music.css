@@ -191,13 +191,64 @@
 .mz-player-vol button { width: 44px; height: 44px; border: none; border-radius: 999px; background: transparent; color: var(--h-text); display: inline-flex; align-items: center; justify-content: center; }
 .mz-player-vol span { min-width: 46px; text-align: center; font-size: 14px; font-variant-numeric: tabular-nums; display: inline-flex; justify-content: center; }
 
+
+/* ── Pour ce moment : trois cartes, le bilan de la semaine, « Surprends-moi » ── */
+.mz-fornow .mz-head { gap: 12px 16px; }
+.mz-week { font-size: 14px; color: #c9cbc1; }
+.mz-week.warn { color: var(--h-light-text); }
+.mz-fornow .mz-head .mz-surprise { margin-left: auto; min-height: 48px; padding: 0 20px; border: none; border-radius: 999px; background: var(--h-accent); color: var(--h-on-accent); font-size: 15px; font-weight: 800; display: inline-flex; align-items: center; gap: 8px; }
+.mz-fornow .mz-head .mz-surprise:disabled { opacity: 0.6; }
+.mz-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.mz-card { display: flex; flex-direction: column; gap: 12px; min-height: 176px; padding: 16px; border-radius: 22px; background: var(--h-surface); color: var(--h-text); }
+.mz-card.habit { background: #2a2418; --card-tag: #ffb547; --card-say: #f2d9a6; }
+.mz-card.again { background: #1b2638; --card-tag: #a9c9ff; --card-say: #a9c9ff; }
+.mz-card.discover { background: #232c16; --card-tag: #c8f560; --card-say: #e3f7b5; }
+.mz-card-tag { align-self: flex-start; padding: 4px 10px; border-radius: 999px; background: var(--card-tag, var(--h-accent)); color: #141513; font-size: 11px; font-weight: 800; letter-spacing: 0.4px; text-transform: uppercase; }
+.mz-card-main { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.mz-card-art { width: 72px; height: 72px; flex: none; border-radius: 14px; object-fit: cover; display: inline-flex; align-items: center; justify-content: center; background: var(--tone-bg, var(--h-surface-2)); color: var(--tone-fg, var(--h-text)); }
+.mz-card-text { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.mz-card-text strong { font-size: 19px; font-weight: 800; line-height: 1.2; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.mz-card-text > span { font-size: 13px; line-height: 1.35; color: var(--card-say, var(--h-text)); }
+.mz-card-foot { margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.mz-card-foot > span { font-size: 12px; color: #c9cbc1; }
+.mz-card .mz-round-play { width: 48px; height: 48px; flex: none; border: none; border-radius: 999px; background: var(--h-accent); color: var(--h-on-accent); display: inline-flex; align-items: center; justify-content: center; }
+.mz-card .mz-round-play:disabled { opacity: 0.55; }
+.mz-resume-line { align-self: flex-start; display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 16px; border: 1px solid var(--h-line-2); border-radius: 999px; background: transparent; color: var(--h-text); font-size: 14px; }
+.mz-resume-line .muted { font-size: 13px; }
+
+/* Ambiances : tuiles sombres et une pastille de couleur (texte lisible partout) */
+.mz-moods { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 10px; }
+.mz-mood { min-height: 72px; padding: 10px 14px; border-radius: 18px; background: var(--h-surface); color: var(--h-text); justify-content: center; gap: 4px; }
+.mz-mood-top { align-items: center; gap: 8px; justify-content: flex-start; }
+.mz-mood-top .eq { margin-left: auto; }
+.mz-mood-top .eq > span { background: var(--h-accent); }
+.mz-mood strong { font-size: 15px; letter-spacing: 0; }
+.mz-mood-dot { width: 24px; height: 24px; flex: none; border-radius: 999px; background: var(--tone-bg); color: var(--tone-fg); display: inline-flex; align-items: center; justify-content: center; }
+.mz-mood-hint { margin-top: 0; font-size: 12px; font-weight: 600; opacity: 1; color: #c9cbc1; -webkit-line-clamp: 1; }
+.mz-mood.playing { box-shadow: inset 0 0 0 2px var(--h-accent); }
+.mz-mood.suggested { outline: none; box-shadow: inset 0 0 0 2px var(--h-accent); }
+
+/* Playlists et pièces côte à côte */
+.mz-lower { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 22px; align-items: start; }
+.mz-lower .mz-rooms { grid-template-columns: minmax(0, 1fr); }
+.mz-lower .mz-playlists { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 14px; }
+.mz-pl-ago { font-size: 12px; color: #c9cbc1; margin-top: -3px; }
+.mz-pl-ago.old { color: #ffd98a; }
+
+/* Une playlist dans plusieurs ambiances */
+.mz-mood-link { flex-wrap: wrap; }
+.mz-mood-chip { min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--h-line-2); background: transparent; color: var(--h-text); font-size: 14px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; }
+.mz-mood-chip.on { background: #2f3a1a; border-color: var(--h-accent); color: #e3f7b5; }
+
 @media (max-width: 1200px) {
-    .mz-moods { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .mz-moods { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     .mz-player-side .mz-chip-btn:not(.on) svg + * { display: none; }
 }
 
 @media (max-width: 900px) {
     .mz-hero { grid-template-columns: minmax(0, 1fr); }
+    .mz-cards { grid-template-columns: minmax(0, 1fr); }
+    .mz-lower { grid-template-columns: minmax(0, 1fr); }
     .mz-player { flex-wrap: wrap; }
     .mz-player-side { width: 100%; justify-content: space-between; }
 }
@@ -210,8 +261,9 @@
     .mz-suggest-art { width: 72px; height: 72px; }
     .mz-suggest-text strong { font-size: 24px; }
     .mz-big-play { width: 64px; height: 64px; }
-    .mz-moods { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-    .mz-mood { min-height: 118px; padding: 14px; }
+    .mz-moods { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .mz-fornow .mz-head .mz-surprise { margin-left: 0; }
+    .mz-card { min-height: 0; }
     .mz-playlists { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
     .mz-radios { gap: 12px; }
     .mz-radio { width: 76px; }

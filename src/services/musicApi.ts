@@ -24,6 +24,8 @@ export interface Mood {
     sleepMinutes?: number;
     playlistId: string | null;
     playlistName: string | null;
+    /** Toutes les playlists liées : l'ambiance les mélange */
+    playlists: { id: string; name: string }[];
 }
 
 export interface Suggestion {
@@ -32,8 +34,24 @@ export interface Suggestion {
     name: string;
     thumbnail?: string | null;
     hint?: string;
-    habit: boolean;
+    habit?: boolean;
     reason: string;
+    /** Carte de « Pour ce moment » */
+    tag?: 'habit' | 'rediscover' | 'discovery';
+    /** Découverte : taille de la radio et titres jamais joués ici */
+    total?: number;
+    unseen?: number;
+    ageDays?: number;
+}
+
+export interface WeekStats {
+    sources: number;
+    plays: number;
+    top: { name: string; kind: SourceKind; count: number } | null;
+    tracks: number;
+    newTracks: number;
+    repetitive: boolean;
+    text: string | null;
 }
 
 export interface MusicState {
@@ -56,6 +74,11 @@ export interface MusicHome {
     radios: Radio[];
     moods: Mood[];
     suggestion: Suggestion;
+    /** Les trois cartes : habitude, à redécouvrir, découverte */
+    suggestions?: Suggestion[];
+    week?: WeekStats;
+    /** Dernière écoute de chaque playlist (id → instant) */
+    lastPlayed?: Record<string, number>;
     state: MusicState;
     recent: RecentEntry[];
     /** Enceinte utilisée quand on n'en choisit pas */
@@ -109,8 +132,13 @@ export const musicApi = {
     async sleep(minutes: number): Promise<{ sleepAt: number | null }> {
         return (await axios.post('/api/music/sleep', { minutes })).data;
     },
-    async linkMood(moodId: string, playlist: { id: string; name: string } | null): Promise<Mood[]> {
-        return (await axios.post('/api/music/mood-link', { moodId, playlist })).data.moods;
+    /** mode « add » ajoute la playlist à l'ambiance, « remove » l'enlève, « set » la met seule. */
+    async linkMood(moodId: string, playlist: { id: string; name: string } | null, mode: 'add' | 'remove' | 'set' = 'set'): Promise<Mood[]> {
+        return (await axios.post('/api/music/mood-link', { moodId, playlist, mode })).data.moods;
+    },
+    /** Une source tirée au sort parmi ce qui n'a pas joué depuis longtemps. */
+    async surprise(deviceId: string): Promise<{ picked: { kind: SourceKind; id: string; name: string } }> {
+        return (await axios.post('/api/music/surprise', { deviceId })).data;
     },
     async search(q: string): Promise<YouTubeVideo[]> {
         return (await axios.get<{ results: YouTubeVideo[] }>('/api/music/search', { params: { q } })).data.results;

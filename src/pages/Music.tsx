@@ -147,18 +147,15 @@ export function Music() {
                 onMix={(t) => play(`mix:${t.videoId}`, { kind: 'mix', id: t.videoId, name: t.title }, `Radio de ${t.title}`)} />
 
             {home && (
-                <div className="mz-hero">
-                    <SuggestionCard s={home.suggestion} moods={home.moods} busy={busy === 'suggestion'} disabled={blocked} target={target?.name}
-                        onPlay={() => play('suggestion', { kind: home.suggestion.kind, id: home.suggestion.id, name: home.suggestion.name, thumbnail: home.suggestion.thumbnail }, home.suggestion.name)} />
-                    <ResumeCard home={home} disabled={blocked} busy={busy}
-                        onResume={() => play('resume', { kind: 'resume' }, home.state.resume?.name || 'la dernière écoute')}
-                        onRecent={(e) => play(`recent:${e.id}`, { kind: e.kind, id: e.id, name: e.name, thumbnail: e.thumbnail }, e.name)} />
-                </div>
+                <ForNow home={home} busy={busy} disabled={blocked} target={target?.name}
+                    onPlay={(c) => play(`s:${c.kind}:${c.id}`, { kind: c.kind, id: c.id, name: c.name, thumbnail: c.thumbnail, shuffle: c.kind === 'playlist' }, c.name)}
+                    onSurprise={() => target && run('surprise', () => musicApi.surprise(target.id), 'Rien à tirer au sort pour l’instant.')}
+                    onResume={() => play('resume', { kind: 'resume' }, home.state.resume?.name || 'la dernière écoute')} />
             )}
 
             {home && (
                 <section className="mz-section" aria-label="Ambiances">
-                    <div className="mz-head"><h2>Ambiances</h2></div>
+                    <div className="mz-head"><h2>Ambiances</h2><span className="muted">chacune mélange ses playlists, sans les titres des 2 derniers jours</span></div>
                     <div className="mz-moods">
                         {home.moods.map((m) => {
                             const look = MOOD_LOOK[m.id] ?? { icon: 'music' as IconName, tone: 'mint' };
@@ -168,13 +165,11 @@ export function Music() {
                                 <button key={m.id} type="button" className={`mz-mood tone-${look.tone} ${playing ? 'playing' : ''} ${suggested ? 'suggested' : ''}`}
                                     disabled={blocked || busy === `mood:${m.id}`} onClick={() => play(`mood:${m.id}`, { kind: 'mood', id: m.id, name: m.name }, m.name)}>
                                     <span className="mz-mood-top">
-                                        <Icon name={look.icon} size={28} />
+                                        <span className="mz-mood-dot" aria-hidden="true"><Icon name={look.icon} size={16} strokeWidth={2.2} /></span>
+                                        <strong>{m.name}</strong>
                                         {playing ? <Equalizer paused={now?.paused} /> : busy === `mood:${m.id}` ? <span className="mz-dots">…</span> : null}
                                     </span>
-                                    <span>
-                                        <strong>{m.name}</strong>
-                                        <span className="mz-mood-hint">{m.playlistName ? `Playlist « ${m.playlistName} »` : m.hint}</span>
-                                    </span>
+                                    <span className="mz-mood-hint">{moodSub(m)}</span>
                                 </button>
                             );
                         })}
@@ -182,6 +177,8 @@ export function Music() {
                 </section>
             )}
 
+            <div className="mz-lower">
+            <Playlists onOpen={setSheet} lastPlayed={home?.lastPlayed ?? {}} />
             {rooms.length > 0 && (
                 <Rooms rooms={rooms} target={target?.id ?? null} nowDevice={now?.deviceId ?? null} busy={busy}
                     onPick={setPicked}
@@ -192,8 +189,7 @@ export function Music() {
                     }}
                     onMove={(room) => run(`move:${room.id}`, () => musicApi.transfer(room.id).then(() => setPicked(room.id)), `Impossible de passer la musique sur ${room.name}.`)} />
             )}
-
-            <Playlists onOpen={setSheet} />
+            </div>
 
             {home && (
                 <section className="mz-section" aria-label="Radios">
@@ -236,15 +232,11 @@ export function Music() {
                     onPlaySelection={(tracks) => play('selection', { kind: 'tracks', tracks, name: `Sélection · ${sheet.name}` }, 'la sélection')}
                     onAdd={enqueue}
                     onMix={(t) => play(`mix:${t.videoId}`, { kind: 'mix', id: t.videoId, name: t.title }, `Radio de ${t.title}`)}
-                    onLinkMood={async (moodId) => {
+                    onToggleMood={async (moodId, on) => {
                         try {
-                            await musicApi.linkMood(moodId, { id: sheet.id, name: sheet.name });
+                            await musicApi.linkMood(moodId, { id: sheet.id, name: sheet.liked ? 'J’aime' : sheet.name }, on ? 'add' : 'remove');
                             loadHome();
                         } catch (err) { setNotice(errorText(err, 'Association impossible.')); }
-                    }}
-                    onUnlinkMood={async (moodId) => {
-                        await musicApi.linkMood(moodId, null).catch(() => {});
-                        loadHome();
                     }} />
             )}
         </div>
@@ -294,59 +286,73 @@ function SearchResults(props: {
     );
 }
 
-function SuggestionCard({ s, moods, busy, disabled, target, onPlay }: { s: Suggestion; moods: Mood[]; busy: boolean; disabled: boolean; target?: string; onPlay: () => void }) {
-    const mood = s.kind === 'mood' ? moods.find((m) => m.id === s.id) : null;
-    const tone = mood ? MOOD_LOOK[mood.id]?.tone ?? 'mint' : 'dark';
-    const label = s.habit ? 'Ton habitude' : 'Pour ce moment';
-    return (
-        <section className={`mz-suggest tone-${tone}`} aria-label="Suggestion">
-            <span className="mz-bubble one" aria-hidden="true" />
-            <span className="mz-bubble two" aria-hidden="true" />
-            {!mood && s.thumbnail && <img src={s.thumbnail} alt="" className="mz-suggest-art" />}
-            <div className="mz-suggest-text">
-                <span className="mz-eyebrow">{label}</span>
-                <strong>{mood ? `${mood.name} · ${mood.playlistName || mood.hint}` : s.name}</strong>
-                <span>{s.reason}</span>
-            </div>
-            <button type="button" className="mz-big-play" disabled={disabled || busy} onClick={onPlay}
-                aria-label={`Lancer ${s.name}${target ? ` sur ${target}` : ''}`}>
-                {busy ? <span className="mz-dots">…</span> : <Icon name="play" size={30} strokeWidth={2.4} />}
-            </button>
-        </section>
-    );
-}
+/** Sous-titre d'une ambiance : ses playlists, sinon ce qu'elle joue. */
+const moodSub = (m: Mood) => (m.sleepMinutes
+    ? `s’arrête en ${m.sleepMinutes} min`
+    : m.playlists.length > 1 ? `${m.playlists.length} playlists mélangées`
+        : m.playlists.length === 1 ? `« ${m.playlists[0].name} »`
+            : m.hint);
 
-function ResumeCard({ home, disabled, busy, onResume, onRecent }: {
-    home: MusicHome; disabled: boolean; busy: string | null; onResume: () => void; onRecent: (e: MusicHome['recent'][number]) => void;
+const CARD_LOOK = {
+    habit: { tag: 'Ton habitude', cls: 'habit' },
+    rediscover: { tag: 'À redécouvrir', cls: 'again' },
+    discovery: { tag: 'Découverte', cls: 'discover' },
+} as const;
+
+/** « Pour ce moment » : trois cartes (habitude, à redécouvrir, découverte), le bilan de la semaine, « Surprends-moi ». */
+function ForNow({ home, busy, disabled, target, onPlay, onSurprise, onResume }: {
+    home: MusicHome; busy: string | null; disabled: boolean; target?: string;
+    onPlay: (c: Suggestion) => void; onSurprise: () => void; onResume: () => void;
 }) {
+    const cards = home.suggestions?.length ? home.suggestions : [{ ...home.suggestion, tag: 'habit' as const }];
     const r = home.state.resume;
-    if (r) {
-        return (
-            <section className="card mz-resume" aria-label="Reprendre">
-                <span className="mz-eyebrow muted">Reprendre</span>
-                <button type="button" className="mz-resume-main" disabled={disabled || busy === 'resume'} onClick={onResume}>
-                    {r.thumbnail ? <img src={r.thumbnail} alt="" /> : <span className="mz-resume-ph"><Icon name="music" size={26} /></span>}
-                    <span>
-                        <strong>{r.name}</strong>
-                        <span className="muted">{sinceText(r.at)}{r.count ? ` · titre ${r.index + 1} sur ${r.count}` : ''}</span>
-                    </span>
-                    <span className="mz-round-play">{busy === 'resume' ? '…' : <Icon name="play" size={20} strokeWidth={2.4} />}</span>
-                </button>
-                {r.count > 0 && <div className="mz-progress"><span style={{ width: `${Math.round(((r.index + 1) / r.count) * 100)}%` }} /></div>}
-            </section>
-        );
-    }
-    const recent = home.recent.slice(0, 3);
+    const week = home.week;
     return (
-        <section className="card mz-resume" aria-label="Récemment">
-            <span className="mz-eyebrow muted">Récemment</span>
-            {!recent.length && <p className="muted">Tes dernières écoutes apparaîtront ici. Avec le temps, MyHue repère aussi tes habitudes.</p>}
-            {recent.map((e) => (
-                <button key={`${e.kind}:${e.id}`} type="button" className="mz-recent" disabled={disabled || busy === `recent:${e.id}`} onClick={() => onRecent(e)}>
-                    {e.thumbnail ? <img src={e.thumbnail} alt="" /> : <span className="mz-resume-ph small"><Icon name={e.kind === 'radio' ? 'radio' : 'music'} size={18} /></span>}
-                    <span><strong>{e.name}</strong><span className="muted">{sinceText(e.t)}</span></span>
+        <section className="mz-section mz-fornow" aria-label="Pour ce moment">
+            <div className="mz-head">
+                <h2>Pour ce moment</h2>
+                {week?.text && <span className={`mz-week ${week.repetitive ? 'warn' : ''}`}>{week.text}{week.repetitive ? ' : et si on changeait ?' : ''}</span>}
+                <button type="button" className="mz-surprise" disabled={disabled || busy === 'surprise'} onClick={onSurprise}>
+                    <Icon name="shuffle" size={18} strokeWidth={2.2} />{busy === 'surprise' ? 'Je cherche…' : 'Surprends-moi'}
                 </button>
-            ))}
+            </div>
+            <div className="mz-cards">
+                {cards.map((c) => {
+                    const look = CARD_LOOK[c.tag ?? 'habit'];
+                    const mood = c.kind === 'mood' ? home.moods.find((m) => m.id === c.id) : null;
+                    const key = `s:${c.kind}:${c.id}`;
+                    const meta = c.tag === 'discovery' ? 'radio YouTube · se renouvelle'
+                        : mood ? moodSub(mood) : c.kind === 'playlist' ? 'playlist · aléatoire' : c.kind === 'radio' ? 'radio en direct' : '';
+                    return (
+                        <article key={key} className={`mz-card ${look.cls}`}>
+                            <span className="mz-card-tag">{c.tag === 'habit' && !c.habit ? 'Pour ce moment' : look.tag}</span>
+                            <div className="mz-card-main">
+                                {c.thumbnail
+                                    ? <img src={c.thumbnail} alt="" className="mz-card-art" />
+                                    : <span className={`mz-card-art tone-${mood ? MOOD_LOOK[mood.id]?.tone ?? 'mint' : 'dark'}`}><Icon name={mood ? MOOD_LOOK[mood.id]?.icon ?? 'music' : 'music'} size={30} /></span>}
+                                <span className="mz-card-text">
+                                    <strong>{c.name}</strong>
+                                    <span>{c.reason}</span>
+                                </span>
+                            </div>
+                            <div className="mz-card-foot">
+                                <span>{meta}</span>
+                                <button type="button" className="mz-round-play" disabled={disabled || busy === key} onClick={() => onPlay(c)}
+                                    aria-label={`Lancer ${c.name}${target ? ` sur ${target}` : ''}`}>
+                                    {busy === key ? '…' : <Icon name="play" size={20} strokeWidth={2.4} />}
+                                </button>
+                            </div>
+                        </article>
+                    );
+                })}
+            </div>
+            {r && (
+                <button type="button" className="mz-resume-line" disabled={disabled || busy === 'resume'} onClick={onResume}>
+                    <Icon name="play" size={16} strokeWidth={2.4} />
+                    <span>Reprendre <strong>{r.name}</strong></span>
+                    <span className="muted">{sinceText(r.at)}{r.count ? ` · titre ${r.index + 1} sur ${r.count}` : ''}</span>
+                </button>
+            )}
         </section>
     );
 }
@@ -387,9 +393,11 @@ function Rooms({ rooms, target, nowDevice, busy, onPick, onVolume, onMove }: {
     );
 }
 
-function Playlists({ onOpen }: { onOpen: (pl: YouTubePlaylist) => void }) {
+function Playlists({ onOpen, lastPlayed }: { onOpen: (pl: YouTubePlaylist) => void; lastPlayed: Record<string, number> }) {
     const [playlists, setPlaylists] = useState<YouTubePlaylist[]>([]);
-    const [filter, setFilter] = useState<string>('all');
+    const [filter, setFilter] = useState<string>('again');
+    // Les « j sans écoute » se comptent depuis l'ouverture de l'écran
+    const [openedAt] = useState(() => Date.now());
     const [error, setError] = useState(false);
 
     const load = useCallback(() => {
@@ -409,19 +417,36 @@ function Playlists({ onOpen }: { onOpen: (pl: YouTubePlaylist) => void }) {
         return [...m.entries()];
     }, [playlists]);
     const hasLinks = playlists.some((p) => !p.accountId);
-    const shown = playlists.filter((p) => filter === 'all' ? true : filter === 'links' ? !p.accountId : filter === 'liked' ? p.liked : p.accountId === filter);
+    // « À redécouvrir » : jamais lancées ici d'abord, puis les plus oubliées ; « Récentes » : l'inverse
+    const lastOf = (p: YouTubePlaylist) => lastPlayed[p.id] ?? null;
+    const small = playlists.filter((p) => p.itemCount != null && p.itemCount > 0 && p.itemCount < 5);
+    const shown = filter === 'recent'
+        ? playlists.filter((p) => lastOf(p) != null).sort((a, b) => (lastOf(b) ?? 0) - (lastOf(a) ?? 0))
+        : filter === 'again'
+            ? [...playlists].filter((p) => !p.liked).sort((a, b) => (lastOf(a) ?? -1) - (lastOf(b) ?? -1))
+            : filter === 'small' ? small
+                : playlists.filter((p) => filter === 'all' ? true : filter === 'links' ? !p.accountId : filter === 'liked' ? p.liked : p.accountId === filter);
+    const ago = (p: YouTubePlaylist) => {
+        const t = lastOf(p);
+        if (t == null) return 'jamais lancée ici';
+        const d = Math.floor((openedAt - t) / 86_400_000);
+        return d < 1 ? 'aujourd’hui' : d === 1 ? 'hier' : d < 60 ? `${d} j sans écoute` : `${Math.round(d / 30)} mois sans écoute`;
+    };
 
     return (
         <section className="mz-section" aria-label="Playlists">
             <div className="mz-head">
                 <h2>Playlists</h2>
                 <div className="mz-filters" role="tablist" aria-label="Filtrer les playlists">
-                    <button type="button" role="tab" aria-selected={filter === 'all'} className={filter === 'all' ? 'on' : ''} onClick={() => setFilter('all')}>Tout</button>
+                    <button type="button" role="tab" aria-selected={filter === 'recent'} className={filter === 'recent' ? 'on' : ''} onClick={() => setFilter('recent')}>Récentes</button>
+                    <button type="button" role="tab" aria-selected={filter === 'again'} className={filter === 'again' ? 'on' : ''} onClick={() => setFilter('again')}>À redécouvrir</button>
+                    <button type="button" role="tab" aria-selected={filter === 'all'} className={filter === 'all' ? 'on' : ''} onClick={() => setFilter('all')}>Toutes ({playlists.length})</button>
                     {owners.length > 1 && owners.map(([id, name]) => (
                         <button key={id} type="button" role="tab" aria-selected={filter === id} className={filter === id ? 'on' : ''} onClick={() => setFilter(id)}>{name}</button>
                     ))}
                     {owners.length > 0 && <button type="button" role="tab" aria-selected={filter === 'liked'} className={filter === 'liked' ? 'on' : ''} onClick={() => setFilter('liked')}>J’aime</button>}
                     {hasLinks && <button type="button" role="tab" aria-selected={filter === 'links'} className={filter === 'links' ? 'on' : ''} onClick={() => setFilter('links')}>Ajoutées</button>}
+                    {small.length > 0 && <button type="button" role="tab" aria-selected={filter === 'small'} className={filter === 'small' ? 'on' : ''} onClick={() => setFilter('small')}>Moins de 5 titres ({small.length})</button>}
                 </div>
             </div>
             {error && <p className="muted">Un compte YouTube ne répond pas pour l’instant, réessaie dans un moment.</p>}
@@ -433,7 +458,9 @@ function Playlists({ onOpen }: { onOpen: (pl: YouTubePlaylist) => void }) {
                             ? <span className="mz-pl-art liked"><Icon name="heart" size={36} /></span>
                             : p.thumbnail ? <img src={p.thumbnail} alt="" className="mz-pl-art" loading="lazy" /> : <span className="mz-pl-art"><Icon name="list" size={30} /></span>}
                         <strong>{p.liked ? `J’aime` : p.name}</strong>
-                        <span className="muted">{[owners.length > 1 || p.liked ? p.accountName : null, p.itemCount ? `${p.itemCount} titres` : null].filter(Boolean).join(' · ') || 'Playlist'}</span>
+                        {filter === 'again' || filter === 'recent'
+                            ? <span className={`mz-pl-ago ${lastOf(p) == null || filter === 'again' ? 'old' : ''}`}>{ago(p)}</span>
+                            : <span className="muted">{[owners.length > 1 || p.liked ? p.accountName : null, p.itemCount ? `${p.itemCount} titres` : null].filter(Boolean).join(' · ') || 'Playlist'}</span>}
                     </button>
                 ))}
             </div>
@@ -499,11 +526,11 @@ function TrackList({ tracks, busy, blocked, playingVideo, onPlay, onPlaySelectio
     );
 }
 
-function PlaylistSheet({ playlist, moods, busy, blocked, playingVideo, onClose, onPlayAll, onPlayAt, onPlaySelection, onAdd, onMix, onLinkMood, onUnlinkMood }: {
+function PlaylistSheet({ playlist, moods, busy, blocked, playingVideo, onClose, onPlayAll, onPlayAt, onPlaySelection, onAdd, onMix, onToggleMood }: {
     playlist: YouTubePlaylist; moods: Mood[]; busy: string | null; blocked: boolean; playingVideo: string | null;
     onClose: () => void; onPlayAll: (shuffle: boolean) => void; onPlayAt: (i: number, t: YouTubeVideo) => void;
     onPlaySelection: (t: YouTubeVideo[]) => void; onAdd: (t: YouTubeVideo[]) => void; onMix: (t: YouTubeVideo) => void;
-    onLinkMood: (moodId: string) => void; onUnlinkMood: (moodId: string) => void;
+    onToggleMood: (moodId: string, on: boolean) => void;
 }) {
     const [tracks, setTracks] = useState<YouTubeVideo[]>([]);
     const [loading, setLoading] = useState(true);
@@ -522,7 +549,6 @@ function PlaylistSheet({ playlist, moods, busy, blocked, playingVideo, onClose, 
         return () => window.removeEventListener('keydown', onKey);
     }, [onClose]);
 
-    const linked = moods.find((m) => m.playlistId === playlist.id);
 
     return (
         <div className="mz-overlay" onClick={onClose}>
@@ -545,13 +571,17 @@ function PlaylistSheet({ playlist, moods, busy, blocked, playingVideo, onClose, 
                     <button type="button" className="mz-chip-btn big" disabled={blocked || !tracks.length || busy === 'pl:shuffle'} onClick={() => onPlayAll(true)}>
                         <Icon name="shuffle" size={18} /> Aléatoire
                     </button>
-                    <label className="mz-mood-link">
-                        <span className="muted">Ambiance</span>
-                        <select value={linked?.id ?? ''} onChange={(e) => (e.target.value ? onLinkMood(e.target.value) : linked && onUnlinkMood(linked.id))}>
-                            <option value="">Aucune</option>
-                            {moods.map((m) => <option key={m.id} value={m.id}>{m.name}{m.playlistId && m.playlistId !== playlist.id ? ` (remplace « ${m.playlistName} »)` : ''}</option>)}
-                        </select>
-                    </label>
+                    <div className="mz-mood-link" role="group" aria-label="Ambiances qui mélangent cette playlist">
+                        <span className="muted">Dans les ambiances</span>
+                        {moods.filter((m) => m.id !== 'noel').map((m) => {
+                            const on = m.playlists.some((p) => p.id === playlist.id);
+                            return (
+                                <button key={m.id} type="button" aria-pressed={on} className={`mz-mood-chip ${on ? 'on' : ''}`} onClick={() => onToggleMood(m.id, !on)}>
+                                    {on && <Icon name="check" size={14} strokeWidth={2.6} />}{m.name}
+                                </button>
+                            );
+                        })}
+                    </div>
                     {!playlist.accountId && (
                         <button type="button" className="mz-chip-btn" onClick={async () => { await youtubeApi.removePlaylist(playlist.id).catch(() => {}); window.dispatchEvent(new Event('myhue-playlists')); onClose(); }}>
                             <Icon name="trash" size={16} /> Retirer
