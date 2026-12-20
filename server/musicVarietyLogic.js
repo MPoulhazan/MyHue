@@ -60,8 +60,8 @@ export function lastPlayed(entries) {
 export const novelty = (last, now) => (last == null ? 1 : 1 - Math.exp(-Math.max(0, now - last) / (7 * DAY_MS)));
 
 /**
- * Playlists à redécouvrir : aimées un temps (lancées au moins 2 jours différents), oubliées depuis 3 semaines.
- * Les plus aimées et les plus oubliées d'abord.
+ * Playlists à redécouvrir : pas lancées depuis 3 semaines. Les plus aimées (plusieurs jours d'écoute)
+ * et les plus oubliées d'abord ; une playlist lancée une seule fois passe après.
  */
 export function rediscoverList(entries, now, { minAgeDays = 21, exclude = [] } = {}) {
     const groups = new Map();
@@ -74,14 +74,17 @@ export function rediscoverList(entries, now, { minAgeDays = 21, exclude = [] } =
     }
     return [...groups.values()]
         .map((g) => ({ ...g, ageDays: Math.floor((now - g.last) / DAY_MS) }))
-        .filter((g) => g.days.size >= 2 && g.ageDays >= minAgeDays)
-        .map((g) => ({ g, score: g.days.size * Math.min(1, g.ageDays / 60) }))
+        .filter((g) => g.ageDays >= minAgeDays)
+        // Lancée une seule fois : candidate quand même, mais derrière celles qu'on a aimées plusieurs jours
+        .map((g) => ({ g, score: (g.days.size >= 2 ? g.days.size : 0.5) * Math.min(1, g.ageDays / 60) }))
         .sort((a, b) => b.score - a.score)
         .map(({ g }) => {
             const { kind, id, name, thumbnail } = g.entry;
             return {
                 kind, id, name, thumbnail: thumbnail || null, ageDays: g.ageDays, days: g.days.size,
-                reason: `Pas écoutée depuis ${g.ageDays} jours, lancée ${g.days.size} jours avant ça`,
+                reason: g.days.size >= 2
+                    ? `Pas écoutée depuis ${g.ageDays} jours, lancée ${g.days.size} jours avant ça`
+                    : `Lancée une seule fois, il y a ${g.ageDays} jours`,
             };
         });
 }

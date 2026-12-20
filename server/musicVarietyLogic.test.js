@@ -45,7 +45,7 @@ test('unseenCount et novelty', () => {
 
 const pl = (id, t, name = id) => ({ t, kind: 'playlist', id, name });
 
-test('rediscoverList : aimée puis oubliée depuis 3 semaines', () => {
+test('rediscoverList : oubliée depuis 3 semaines, les plus aimées d’abord', () => {
     const entries = [
         pl('celtic', NOW - 70 * DAY), pl('celtic', NOW - 66 * DAY), pl('celtic', NOW - 63 * DAY),
         pl('daily', NOW - 2 * DAY), pl('daily', NOW - DAY),
@@ -53,10 +53,11 @@ test('rediscoverList : aimée puis oubliée depuis 3 semaines', () => {
         pl('summer', NOW - 130 * DAY), pl('summer', NOW - 125 * DAY),
     ];
     const list = rediscoverList(entries, NOW);
-    assert.deepEqual(list.map((x) => x.id), ['celtic', 'summer']);
+    assert.deepEqual(list.map((x) => x.id), ['celtic', 'summer', 'once']);
+    assert.match(list[2].reason, /une seule fois, il y a 90 jours/);
     assert.equal(list[0].ageDays, 63);
     assert.match(list[0].reason, /63 jours/);
-    assert.deepEqual(rediscoverList(entries, NOW, { exclude: ['playlist:celtic'] }).map((x) => x.id), ['summer']);
+    assert.deepEqual(rediscoverList(entries, NOW, { exclude: ['playlist:celtic'] }).map((x) => x.id), ['summer', 'once']);
     assert.equal(lastPlayed(entries)['playlist:daily'], NOW - DAY);
 });
 
