@@ -178,3 +178,68 @@ export function overQuota(items, maxBytes = MOTION_MAX_BYTES) {
     }
     return out;
 }
+
+// ── Journée de la caméra et résumé du retour (lot 5) ────────────────────────
+
+/**
+ * Intervalles [début, fin] où l'état est « vrai » entre `from` et `to`.
+ * @param events [{ ts, on }] du plus ancien au plus récent, y compris avant `from` (état de départ)
+ */
+export function intervalsOf(events, from, to) {
+    let on = false;
+    let start = null;
+    const out = [];
+    for (const e of events) {
+        if (e.ts <= from) { on = e.on; continue; }
+        if (e.ts >= to) break;
+        if (start === null && on) start = from;
+        if (e.on && !on) start = e.ts;
+        if (!e.on && on) { out.push([start ?? from, e.ts]); start = null; }
+        on = e.on;
+    }
+    if (on) out.push([start ?? from, to]);
+    return out.filter(([a, b]) => b > a);
+}
+
+/** Minuit local du jour `date` (AAAA-MM-JJ), en ms. */
+function localMidnight(date, tz) {
+    const target = Date.parse(`${date}T00:00:00Z`);
+    let t = target;
+    for (let i = 0; i < 3; i++) {
+        const c = localClock(t, tz);
+        t += target - (Date.parse(`${c.date}T00:00:00Z`) + c.min * 60_000);
+    }
+    return t;
+}
+
+/** Bornes d'un jour local (AAAA-MM-JJ) en ms : de minuit à minuit (23 ou 25 h aux changements d'heure). */
+export function dayBounds(date, tz = 'America/Toronto') {
+    const next = new Date(Date.parse(`${date}T12:00:00Z`) + 24 * 3_600_000).toISOString().slice(0, 10);
+    return { from: localMidnight(date, tz), to: localMidnight(next, tz) };
+}
+
+const spanText = (ms) => (ms < 90 * 60_000 ? `${Math.round(ms / 60_000)} min` : `${Math.round(ms / 3_600_000)} h`);
+
+/**
+ * Résumé de la caméra au retour : ce qu'elle a vu pendant l'absence (clips sur mouvement et
+ * alertes). null si l'absence a duré moins de 45 min.
+ * @returns {{ from, to, text, persons, cooper, motion, alerts } | null}
+ */
+export function returnSummary(items, from, to, hm = (ts) => String(ts)) {
+    if (from == null || to - from < 45 * 60_000) return null;
+    const inside = items.filter((c) => c.at >= from && c.at <= to);
+    const persons = inside.filter((c) => c.source === 'motion' && c.label === 'person');
+    const cooper = inside.filter((c) => c.source === 'motion' && c.label === 'cooper').length;
+    const motion = inside.filter((c) => c.source === 'motion' && c.label !== 'person' && c.label !== 'cooper').length;
+    const alerts = inside.filter((c) => c.source === 'alert').length;
+    const head = `Pendant votre absence (${spanText(to - from)})`;
+    const parts = [];
+    if (persons.length) parts.push(`${persons.length === 1 ? 'une personne vue' : `${persons.length} passages de quelqu’un`} (${persons.slice(0, 3).map((c) => hm(c.at)).join(', ')})`);
+    if (alerts) parts.push(alerts === 1 ? 'une alerte' : `${alerts} alertes`);
+    if (cooper) parts.push(`Cooper ${cooper === 1 ? 'une fois' : `${cooper} fois`}`);
+    if (motion) parts.push(motion === 1 ? 'un autre mouvement' : `${motion} autres mouvements`);
+    const text = parts.length
+        ? `${head}, la caméra a filmé : ${parts.join(', ')}.`
+        : `${head}, rien n’a bougé devant la caméra.`;
+    return { from, to, text, persons: persons.length, cooper, motion, alerts };
+}

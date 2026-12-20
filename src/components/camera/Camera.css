@@ -226,3 +226,41 @@ a.camera-btn { text-decoration: none; }
 .camera-btn.on { background: var(--h-accent); color: var(--h-on-accent); border-color: transparent; }
 .camera-btn.danger { color: var(--h-bad-text, #ff8a80); }
 .camera-btn:disabled { opacity: 0.6; }
+
+/* ── Journée et résumé du retour ─────────────────────────────────────────── */
+.camera-summary {
+    display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 14px;
+    background: var(--h-surface-2); color: var(--h-text); font-size: 14px; line-height: 1.4;
+}
+.camera-summary > span { flex: 1; }
+.camera-summary.alert { background: rgba(198, 40, 40, 0.16); }
+.camera-summary.alert > svg { color: #ef5350; }
+.camera-summary .camera-btn { height: 38px; padding: 0 12px; font-size: 13px; flex: none; }
+.camera-days small { opacity: 0.7; font-weight: 600; }
+.camera-day { display: grid; gap: 6px; padding: 4px 4px 0; }
+.camera-day-bar { position: relative; height: 34px; border-radius: 10px; background: var(--h-surface-2); }
+.camera-day-away { position: absolute; top: 0; bottom: 0; background: rgba(255, 255, 255, 0.08); border-radius: 10px; }
+.camera-day-awake { position: absolute; bottom: 3px; height: 4px; border-radius: 2px; background: #66bb6a; opacity: 0.8; }
+.camera-day-now { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--h-accent); }
+.camera-day-dot {
+    position: absolute; top: 50%; width: 14px; height: 14px; margin: -9px 0 0 -7px; padding: 0; border-radius: 50%;
+    border: 2px solid var(--h-surface-1, #1b1d1a); background: #9e9e9e; cursor: pointer;
+}
+.camera-day-dot.alert { background: #e53935; z-index: 2; }
+.camera-day-dot.cooper { background: #d08a2c; }
+.camera-day-dot.photo { background: #64b5f6; }
+.camera-day-dot:hover, .camera-day-dot:focus-visible { transform: scale(1.35); z-index: 3; }
+.camera-day-hours { position: relative; height: 16px; color: var(--h-muted); font-size: 11px; }
+.camera-day-hours span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.camera-day-hours span:first-child { transform: none; }
+.camera-day-hours span:last-child { transform: translateX(-100%); }
+.camera-day-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--h-muted); font-size: 12px; }
+.camera-day-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.camera-day-legend i { display: inline-block; width: 16px; height: 10px; border-radius: 3px; }
+.camera-day-legend i.away { background: rgba(255, 255, 255, 0.16); }
+.camera-day-legend i.awake { height: 4px; background: #66bb6a; }
+.camera-day-legend i.dot { width: 10px; height: 10px; border-radius: 50%; background: #9e9e9e; }
+.camera-day-legend i.dot.alert { background: #e53935; }
+.camera-day-legend i.dot.cooper { background: #d08a2c; }
+.camera-hour { display: grid; gap: 6px; }
+.camera-hour h4 { margin: 4px 0 0; color: var(--h-muted); font-size: 13px; font-weight: 700; }

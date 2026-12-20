@@ -22,7 +22,7 @@ import * as journal from './journal.js';
 import * as presence from './presence.js';
 import { getSensors } from './sensors.js';
 import { indoorClimate } from './sensorRoles.js';
-import { alertReason, expiredClips, dailyPhotoDue, localClock, mediaFileName, motionClipDue, motionLabel, overQuota, ALERT_GAP_MS, MANUAL_CLIP_SECONDS, MOTION_CLIP_SECONDS, MOTION_REASON } from './cameraLogic.js';
+import { alertReason, expiredClips, dailyPhotoDue, localClock, mediaFileName, motionClipDue, motionLabel, overQuota, intervalsOf, dayBounds, returnSummary, ALERT_GAP_MS, MANUAL_CLIP_SECONDS, MOTION_CLIP_SECONDS, MOTION_REASON } from './cameraLogic.js';
 
 const TZ = process.env.TZ || 'America/Toronto';
 const CLIPS_DIR = join(DATA_DIR, 'camera-clips');
@@ -30,7 +30,8 @@ const STATE_FILE = dataFile('camera-watch.json');
 const CLIP_SECONDS = 15;
 
 // lastMotion : { at, label } du dernier clip sur mouvement · motionDay/motionCount : quota du jour
-let state = { lastDaily: null, lastMotion: null, motionDay: null, motionCount: 0 };
+// awayFrom : début de l'absence en cours · summary : résumé du dernier retour
+let state = { lastDaily: null, lastMotion: null, motionDay: null, motionCount: 0, awayFrom: null, summary: null };
 try {
     if (existsSync(STATE_FILE)) state = { ...state, ...JSON.parse(readFileSync(STATE_FILE, 'utf8')) };
 } catch { /* défauts */ }
@@ -276,7 +277,67 @@ async function dailyTick() {
     await notifier.sendMedia({ kind: 'photo', data: shot.jpeg, caption: `🏠 Midi à la maison${line ? ` : ${line}` : ''}.`, silent: true, builtin: 'camera.daily', detail: line || '' });
 }
 
+// ── Journée et résumé du retour ──────────────────────────────────────────────
+
+const SUMMARY_KEEP_MS = 3 * 3_600_000;
+const DAY_MS = 24 * 3_600_000;
+
+/**
+ * Une journée de la caméra : ses photos et clips, quand elle était réveillée, quand la maison
+ * était vide. date : AAAA-MM-JJ (heure locale), aujourd'hui par défaut.
+ */
+export function dayView(date = localClock(Date.now(), TZ).date) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw Object.assign(new Error('date invalide'), { status: 400 });
+    const { from, to } = dayBounds(date, TZ);
+    const end = Math.min(to, Date.now());
+    // Les entrées d'avant la journée donnent l'état de départ
+    const entries = journal.list({ since: from - 14 * DAY_MS, limit: 20_000 }).reverse();
+    const awake = [];
+    const away = [];
+    for (const e of entries) {
+        if (e.kind === 'system' && (e.data?.camera === 'on' || e.data?.camera === 'off' || e.data?.camera === false)) awake.push({ ts: e.ts, on: e.data.camera === 'on' });
+        if (e.kind === 'presence' && typeof e.data?.home === 'boolean') away.push({ ts: e.ts, on: !e.data.home });
+    }
+    const items = listClips().filter((c) => c.at >= from && c.at < to).sort((a, b) => a.at - b.at);
+    return {
+        date, from, to,
+        awake: end > from ? intervalsOf(awake, from, end) : [],
+        away: end > from ? intervalsOf(away, from, end) : [],
+        items,
+    };
+}
+
+/** Les 7 derniers jours (aujourd'hui d'abord) et le nombre de photos et clips de chacun. */
+export function recentDays(now = Date.now()) {
+    const clips = listClips();
+    return Array.from({ length: 7 }, (_, i) => {
+        const date = localClock(now - i * DAY_MS, TZ).date;
+        const { from, to } = dayBounds(date, TZ);
+        return { date, count: clips.filter((c) => c.at >= from && c.at < to).length };
+    });
+}
+
+/** Résumé du dernier retour à la maison, pendant 3 h. */
+export const summaryView = (now = Date.now()) => (state.summary && now - state.summary.to < SUMMARY_KEEP_MS ? state.summary : null);
+
+function onPresence(e) {
+    if (e?.anyoneHome === false) {
+        state.awayFrom = Date.now();
+        saveState();
+    } else if (e?.anyoneHome === true && state.awayFrom) {
+        const summary = returnSummary(listClips(), state.awayFrom, Date.now(), hm);
+        state.awayFrom = null;
+        state.summary = summary;
+        saveState();
+        if (summary && (summary.persons || summary.alerts || summary.cooper || summary.motion)) {
+            journal.log({ kind: 'system', title: `Caméra du salon : ${summary.text}`, data: { camera: 'summary' } });
+        }
+    }
+}
+
 export function start() {
+    if (presence.anyoneHome() === false && !state.awayFrom) { state.awayFrom = presence.emptySince() || Date.now(); saveState(); }
+    bus.on('presence', onPresence);
     bus.on('guard-alert', (e) => {
         const reason = alertReason({ type: 'guard', ...e });
         if (reason) burst(reason);

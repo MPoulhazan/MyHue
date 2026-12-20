@@ -115,6 +115,58 @@ function Viewer({ items, index, onIndex, onChange, onClose }: {
     );
 }
 
+/** /api/camera/day */
+interface DayInfo { date: string; from: number; to: number; awake: [number, number][]; away: [number, number][] }
+interface DayCount { date: string; count: number }
+/** /api/camera/clips : summary (résumé du dernier retour, 3 h) */
+interface ReturnSummary { from: number; to: number; text: string; persons: number }
+
+const dayLabel = (date: string, i: number) => {
+    if (i === 0) return 'Aujourd’hui';
+    if (i === 1) return 'Hier';
+    const d = new Date(`${date}T12:00:00`);
+    const t = d.toLocaleDateString('fr-CA', { weekday: 'short', day: 'numeric' });
+    return t.charAt(0).toUpperCase() + t.slice(1);
+};
+const localDate = (ts: number) => {
+    const d = new Date(ts);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+/** La journée sur une barre de 24 h : maison vide, caméra réveillée, un point par photo ou clip. */
+function DayBar({ info, items, onOpen }: { info: DayInfo; items: Media[]; onOpen: (i: number) => void }) {
+    const span = info.to - info.from;
+    const pos = (ts: number) => `${Math.max(0, Math.min(100, ((ts - info.from) / span) * 100))}%`;
+    const width = ([a, b]: [number, number]) => `${((b - a) / span) * 100}%`;
+    const [now] = useState(() => Date.now());
+    return (
+        <div className="camera-day">
+            <div className="camera-day-bar">
+                {info.away.map((r) => <span key={`a${r[0]}`} className="camera-day-away" style={{ left: pos(r[0]), width: width(r) }} />)}
+                {info.awake.map((r) => <span key={`w${r[0]}`} className="camera-day-awake" style={{ left: pos(r[0]), width: width(r) }} />)}
+                {now > info.from && now < info.to && <span className="camera-day-now" style={{ left: pos(now) }} />}
+                {items.map((c, i) => {
+                    const b = badgeOf(c);
+                    return (
+                        <button key={c.id} type="button" className={`camera-day-dot ${b?.cls ?? c.kind}`} style={{ left: pos(c.at) }}
+                            aria-label={`${c.kind === 'photo' ? 'Photo' : 'Clip'} de ${hourOf(c.at)} : ${c.reason}`} onClick={() => onOpen(i)} />
+                    );
+                })}
+            </div>
+            <div className="camera-day-hours" aria-hidden="true">
+                {[0, 6, 12, 18, 24].map((h) => <span key={h} style={{ left: `${(h / 24) * 100}%` }}>{h} h</span>)}
+            </div>
+            <div className="camera-day-legend">
+                <span><i className="away" /> Maison vide</span>
+                <span><i className="awake" /> Caméra réveillée</span>
+                <span><i className="dot alert" /> Personne ou alerte</span>
+                <span><i className="dot cooper" /> Cooper</span>
+                <span><i className="dot" /> Autre</span>
+            </div>
+        </div>
+    );
+}
+
 /**
  * Photos et clips du salon : alertes, mouvements maison vide et ceux pris à la main. Gardés 7 jours sur le Pi,
  * sauf ceux marqués « Garder ». `version` change à chaque nouvelle prise : on recharge.
@@ -122,48 +174,111 @@ function Viewer({ items, index, onIndex, onChange, onClose }: {
 export function CameraGallery({ version = 0 }: { version?: number }) {
     const [clips, setClips] = useState<Media[] | null>(null);
     const [recording, setRecording] = useState(false);
+    const [summary, setSummary] = useState<ReturnSummary | null>(null);
+    const [days, setDays] = useState<DayCount[]>([]);
     const [filter, setFilter] = useState<Filter>('all');
+    const [mode, setMode] = useState<'grid' | 'day'>('grid');
+    const [date, setDate] = useState<string | null>(null);
+    const [info, setInfo] = useState<DayInfo | null>(null);
     const [open, setOpen] = useState<number | null>(null);
 
     useEffect(() => {
         let alive = true;
-        axios.get<{ clips: Media[]; recording: unknown }>('/api/camera/clips')
-            .then(({ data }) => { if (alive) { setClips(data.clips); setRecording(Boolean(data.recording)); } })
+        axios.get<{ clips: Media[]; recording: unknown; summary?: ReturnSummary | null; days?: DayCount[] }>('/api/camera/clips')
+            .then(({ data }) => {
+                if (!alive) return;
+                setClips(data.clips);
+                setRecording(Boolean(data.recording));
+                setSummary(data.summary ?? null);
+                setDays(data.days ?? []);
+            })
             .catch(() => { if (alive) setClips([]); });
         return () => { alive = false; };
     }, [version]);
 
-    const shown = (clips ?? []).filter((c) => match(c, filter));
+    const day = date ?? days[0]?.date ?? null;
+    useEffect(() => {
+        if (mode !== 'day' || !day) return;
+        let alive = true;
+        axios.get<DayInfo>('/api/camera/day', { params: { date: day } })
+            .then(({ data }) => { if (alive) setInfo(data); })
+            .catch(() => { if (alive) setInfo(null); });
+        return () => { alive = false; };
+    }, [mode, day, version]);
+
+    const dayInfo = mode === 'day' && info && info.date === day ? info : null;
+    const shown = (clips ?? []).filter((c) => match(c, filter) && (!dayInfo || (c.at >= dayInfo.from && c.at < dayInfo.to)));
+    const showDay = (d: string) => { setMode('day'); setDate(d); setOpen(null); };
+    // Jour : regroupé par heure, du plus récent au plus ancien (même ordre que la visionneuse)
+    const groups: { hour: string; items: { c: Media; i: number }[] }[] = [];
+    if (mode === 'day') {
+        shown.forEach((c, i) => {
+            const hour = `${new Date(c.at).getHours()} h`;
+            const g = groups[groups.length - 1];
+            if (g?.hour === hour) g.items.push({ c, i });
+            else groups.push({ hour, items: [{ c, i }] });
+        });
+    }
+    const tile = (c: Media, i: number) => (
+        <li key={c.id}>
+            <button type="button" className="camera-tile" onClick={() => setOpen(i)} aria-label={`${c.kind === 'photo' ? 'Photo' : 'Clip'} de ${hourOf(c.at)} : ${c.reason}`}>
+                <img src={`/api/camera/clips/${c.id}.jpg`} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.visibility = 'hidden'; }} />
+                {c.kind === 'clip' && <span className="camera-tile-play"><Icon name="play" size={20} strokeWidth={2.4} /></span>}
+                <span className="camera-tile-cap">
+                    {(() => { const b = badgeOf(c); return b && <i className={b.cls}>{b.text}</i>; })()}
+                    {c.keep && <Icon name="pin" size={12} strokeWidth={2.4} />}
+                    {mode === 'day' ? hourOf(c.at) : shortOf(c.at)}
+                </span>
+            </button>
+        </li>
+    );
+    const empty = clips && clips.length ? (mode === 'day' ? 'Rien ce jour-là.' : 'Rien de ce genre ces 7 derniers jours.') : 'Rien ces 7 derniers jours. Le bouton photo sur l’image en prend une.';
 
     return (
         <section className="camera-gallery" aria-label="Photos et clips">
             <div className="camera-gallery-head">
                 <h3>Photos et clips</h3>
-                <div className="camera-filters" role="group" aria-label="Afficher">
-                    {FILTERS.map((f) => (
-                        <button key={f.id} type="button" className={`camera-chip${filter === f.id ? ' on' : ''}`} aria-pressed={filter === f.id} onClick={() => setFilter(f.id)}>{f.label}</button>
-                    ))}
+                <div className="camera-filters" role="group" aria-label="Présentation">
+                    <button type="button" className={`camera-chip${mode === 'grid' ? ' on' : ''}`} aria-pressed={mode === 'grid'} onClick={() => { setMode('grid'); setOpen(null); }}>Grille</button>
+                    <button type="button" className={`camera-chip${mode === 'day' ? ' on' : ''}`} aria-pressed={mode === 'day'} onClick={() => day && showDay(day)}>Journée</button>
                 </div>
             </div>
-            {recording && <p className="wcard-line camera-note">Un clip est en train de s’enregistrer…</p>}
-            {clips === null ? null : shown.length === 0 ? (
-                <p className="wcard-line camera-note">{clips.length ? 'Rien de ce genre ces 7 derniers jours.' : 'Rien ces 7 derniers jours. Le bouton photo sur l’image en prend une.'}</p>
-            ) : (
-                <ul className="camera-grid">
-                    {shown.map((c, i) => (
-                        <li key={c.id}>
-                            <button type="button" className="camera-tile" onClick={() => setOpen(i)} aria-label={`${c.kind === 'photo' ? 'Photo' : 'Clip'} de ${hourOf(c.at)} : ${c.reason}`}>
-                                <img src={`/api/camera/clips/${c.id}.jpg`} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.visibility = 'hidden'; }} />
-                                {c.kind === 'clip' && <span className="camera-tile-play"><Icon name="play" size={20} strokeWidth={2.4} /></span>}
-                                <span className="camera-tile-cap">
-                                    {(() => { const b = badgeOf(c); return b && <i className={b.cls}>{b.text}</i>; })()}
-                                    {c.keep && <Icon name="pin" size={12} strokeWidth={2.4} />}
-                                    {shortOf(c.at)}
-                                </span>
-                            </button>
-                        </li>
+            {summary && (
+                <div className={`camera-summary${summary.persons ? ' alert' : ''}`}>
+                    <Icon name={summary.persons ? 'alert' : 'home'} size={20} strokeWidth={2} />
+                    <span>{summary.text}</span>
+                    {!(mode === 'day' && day === localDate(summary.to)) && (
+                        <button type="button" className="camera-btn" onClick={() => showDay(localDate(summary.to))}>Voir la journée</button>
+                    )}
+                </div>
+            )}
+            {mode === 'day' && (
+                <div className="camera-filters camera-days" role="group" aria-label="Jour">
+                    {days.map((d, i) => (i < 2 || d.count > 0) && (
+                        <button key={d.date} type="button" className={`camera-chip${day === d.date ? ' on' : ''}`} aria-pressed={day === d.date} onClick={() => showDay(d.date)}>
+                            {dayLabel(d.date, i)}{d.count ? <small> {d.count}</small> : null}
+                        </button>
                     ))}
-                </ul>
+                </div>
+            )}
+            <div className="camera-filters" role="group" aria-label="Afficher">
+                {FILTERS.map((f) => (
+                    <button key={f.id} type="button" className={`camera-chip${filter === f.id ? ' on' : ''}`} aria-pressed={filter === f.id} onClick={() => setFilter(f.id)}>{f.label}</button>
+                ))}
+            </div>
+            {mode === 'day' && dayInfo && <DayBar info={dayInfo} items={shown} onOpen={setOpen} />}
+            {recording && <p className="wcard-line camera-note">Un clip est en train de s’enregistrer…</p>}
+            {clips === null || (mode === 'day' && !dayInfo) ? null : shown.length === 0 ? (
+                <p className="wcard-line camera-note">{empty}</p>
+            ) : mode === 'day' ? (
+                groups.map((g) => (
+                    <div key={g.hour} className="camera-hour">
+                        <h4>{g.hour}</h4>
+                        <ul className="camera-grid">{g.items.map(({ c, i }) => tile(c, i))}</ul>
+                    </div>
+                ))
+            ) : (
+                <ul className="camera-grid">{shown.map((c, i) => tile(c, i))}</ul>
             )}
             <AnimatePresence>
                 {open !== null && shown[open] && (

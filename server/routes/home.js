@@ -382,7 +382,10 @@ router.get('/api/cooper/seen.jpg', (_req, res) => {
 });
 
 // Photos et clips (alertes et pris à la main, 7 jours sauf « à garder ») et essai de la rafale
-router.get('/api/camera/clips', (_req, res) => res.json({ clips: cameraWatch.listClips(), recording: cameraWatch.recordingView(), motion: cameraWatch.motionView() }));
+router.get('/api/camera/clips', (_req, res) => res.json({ clips: cameraWatch.listClips(), recording: cameraWatch.recordingView(), motion: cameraWatch.motionView(), summary: cameraWatch.summaryView(), days: cameraWatch.recentDays() }));
+router.get('/api/camera/day', (req, res) => {
+    try { res.json(cameraWatch.dayView(req.query.date ? String(req.query.date) : undefined)); } catch (e) { res.status(e.status || 500).json({ error: e.message }); }
+});
 router.get('/api/camera/clips/:file', (req, res) => {
     const m = /^(\d{13})\.(mp4|jpg)$/.exec(req.params.file);
     const p = m && cameraWatch.clipPath(m[1], m[2]);

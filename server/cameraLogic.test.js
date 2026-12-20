@@ -160,3 +160,41 @@ test('overQuota : les plus vieux clips sur mouvement partent, jamais les gardés
     assert.deepEqual(overQuota(items, 4).map((c) => c.id), ['a', 'd', 'e']);
     assert.deepEqual(overQuota(items, 100), []);
 });
+
+import { intervalsOf, dayBounds, returnSummary } from './cameraLogic.js';
+
+test('intervalsOf : état de départ, coupures et fin de journée', () => {
+    const ev = [{ ts: 5, on: true }, { ts: 20, on: false }, { ts: 30, on: true }, { ts: 40, on: false }, { ts: 60, on: true }];
+    assert.deepEqual(intervalsOf(ev, 10, 50), [[10, 20], [30, 40]]);
+    assert.deepEqual(intervalsOf(ev, 45, 100), [[60, 100]]);
+    assert.deepEqual(intervalsOf([], 0, 10), []);
+    assert.deepEqual(intervalsOf([{ ts: 1, on: true }], 5, 10), [[5, 10]]);
+});
+
+test('dayBounds : minuit à minuit à Montréal, 23 h au passage à l’heure d’été', () => {
+    const d = dayBounds('2026-12-20');
+    assert.equal(d.from, Date.parse('2026-12-20T05:00:00Z'));
+    assert.equal(d.to - d.from, 24 * 3_600_000);
+    const spring = dayBounds('2026-03-08');
+    assert.equal(spring.from, Date.parse('2026-03-08T05:00:00Z'));
+    assert.equal(spring.to - spring.from, 23 * 3_600_000);
+});
+
+test('returnSummary : compte personnes, Cooper, mouvements ; rien si absence courte', () => {
+    const H = 3_600_000;
+    const items = [
+        { at: 1 * H, source: 'motion', label: 'cooper' },
+        { at: 2 * H, source: 'motion', label: 'cooper' },
+        { at: 2.5 * H, source: 'motion', label: 'person' },
+        { at: 2.6 * H, source: 'motion', label: 'motion' },
+        { at: 2.7 * H, source: 'manual' },
+        { at: 9 * H, source: 'motion', label: 'person' },
+    ];
+    const s = returnSummary(items, 0, 3 * H, () => '14 h 30');
+    assert.equal(s.persons, 1);
+    assert.equal(s.cooper, 2);
+    assert.equal(s.motion, 1);
+    assert.equal(s.text, 'Pendant votre absence (3 h), la caméra a filmé : une personne vue (14 h 30), Cooper 2 fois, un autre mouvement.');
+    assert.equal(returnSummary(items, 0, 30 * 60_000), null);
+    assert.equal(returnSummary([], 0, H).text, 'Pendant votre absence (60 min), rien n’a bougé devant la caméra.');
+});
