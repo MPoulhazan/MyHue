@@ -17,7 +17,6 @@
     padding: 4px 10px; border-radius: 999px; background: rgba(0, 0, 0, 0.55); color: #fff; font-size: 12px; font-weight: 700;
 }
 
-.camera-sheet { width: min(960px, 96vw); max-width: none; }
 /* La pastille va à droite : la caméra incruste sa date en haut à gauche */
 .camera-stage {
     position: relative; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 16px; background: #000;
@@ -98,3 +97,37 @@
 .camera-pad-btn.right { grid-area: right; }
 .camera-pad-btn.down { grid-area: down; }
 .camera-pad-error { position: absolute; right: 0; bottom: calc(100% + 6px); white-space: nowrap; padding: 4px 10px; border-radius: 999px; background: rgba(0, 0, 0, 0.7); color: #fff; font-size: 12px; }
+
+/* Bouton son posé sur l'image, en bas à gauche */
+.camera-stage-wrap { display: grid; gap: 8px; }
+.camera-sound {
+    position: absolute; left: 12px; bottom: 12px; display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 14px;
+    border: none; border-radius: 999px; background: rgba(0, 0, 0, 0.55); color: #fff; font: inherit; font-size: 14px; font-weight: 700;
+    cursor: pointer; backdrop-filter: blur(4px);
+}
+
+/* ── Écran Caméra (/camera) ─────────────────────────────────────────────── */
+.cam-page { gap: 16px; }
+.cam-head { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.cam-head h1 { margin: 0; font-size: 28px; font-weight: 800; }
+.cam-grid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: start; }
+.cam-main { min-width: 0; }
+.cam-side { display: grid; gap: 12px; }
+.cam-page .cam-box { display: grid; gap: 12px; padding: 20px; border-radius: 22px; }
+.cam-box h3 { margin: 0; font-size: 16px; color: var(--h-text); }
+.cam-line { margin: 0; font-size: 16px; line-height: 1.45; color: var(--h-text); }
+.cam-box .camera-row:empty { display: none; }
+.cam-box .camera-talk { margin: 0; padding: 0; border: 0; }
+.cam-lower { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.cam-off { display: grid; place-items: center; background: var(--h-surface); }
+.cam-off-body { display: grid; justify-items: center; gap: 12px; max-width: 380px; padding: 20px; text-align: center; color: var(--h-muted); font-size: 16px; line-height: 1.45; }
+.cam-off-body > svg { color: var(--h-muted); }
+.cam-page .cam-wake { background: var(--h-accent); color: var(--h-on-accent); border-color: transparent; }
+
+@media (max-width: 900px) {
+    .cam-page { padding: 18px 16px 24px; }
+    .cam-grid, .cam-lower { grid-template-columns: minmax(0, 1fr); }
+    .cam-main { margin: 0 -16px; }
+    .cam-main .camera-stage { border-radius: 0; }
+    .cam-main .camera-note { padding: 0 16px; }
+}

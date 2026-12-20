@@ -9,6 +9,7 @@ import { AgentBar, AgentFab, AgentSheet } from '../agent/Agent';
 import { Icon } from '../Icon';
 import type { IconName } from '../Icon';
 import { MiniPlayer } from './MiniPlayer';
+import { cameraPoll } from '../home/widgets/polls';
 import { AlertHost } from '../alerts/AlertHost';
 import { AdventReveal } from '../advent/AdventReveal';
 import { NoelMorning } from '../noel/NoelMorning';
@@ -32,13 +33,16 @@ const MAIN: Destination[] = [
     { to: '/music', label: 'Musique', icon: 'music' },
 ];
 
+// Tablette : l'entrée Caméra n'apparaît que si une caméra est réglée
+const CAMERA: Destination = { to: '/camera', label: 'Caméra', icon: 'camera' };
+
 const SETTINGS: Destination = { to: '/settings', label: 'Réglages', icon: 'settings' };
 
 // Téléphone : 5 onglets, le reste rangé sous « Plus »
 const PLUS: Destination = { to: '/plus', label: 'Plus', icon: 'grid' };
 const PHONE_TABS: Destination[] = [MAIN[0], MAIN[2], MAIN[4], MAIN[5], PLUS];
 /** Écrans que « Plus » ouvre : l'onglet reste allumé dessus. */
-const PLUS_PAGES = ['/plus', '/climate', '/journee', '/sorties', '/nos-sorties', '/maison', '/avent', '/settings', '/settings/widgets'];
+const PLUS_PAGES = ['/plus', '/camera', '/climate', '/journee', '/sorties', '/nos-sorties', '/maison', '/avent', '/settings', '/settings/widgets'];
 
 /** Écrans rangés sous Réglages. */
 const SETTINGS_PAGES = ['/settings/maison-te-dit', '/sensors', '/speakers', '/rules', '/remote', '/wakeword', '/settings/cooper'];
@@ -95,6 +99,7 @@ export function AppShell() {
     }, [agentOpen]);
     const replyTimer = useRef(0);
     useIdleReturn(!phone);
+    const camera = cameraPoll.use();
 
     // Hors de l'accueil (où le journal l'affiche) et panneau fermé, la réponse passe en bulle
     const ask = async (message: string) => {
@@ -124,6 +129,7 @@ export function AppShell() {
                 {!phone && (
                     <nav className="shell-rail" aria-label="Navigation principale">
                         {MAIN.map((d) => <NavItem key={d.to} dest={d} className="rail-item" />)}
+                        {camera?.enabled && <NavItem dest={CAMERA} className="rail-item" />}
                         <div className="rail-bottom"><NavItem dest={SETTINGS} className="rail-item" /></div>
                     </nav>
                 )}

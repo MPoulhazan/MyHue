@@ -1,7 +1,5 @@
-import { useState } from 'react';
-import { AnimatePresence } from 'framer-motion';
+import { useNavigate } from 'react-router-dom';
 import { cameraPoll, cooperSeenPoll } from '../home/widgets/polls';
-import { CameraLive } from '../camera/CameraLive';
 import { Icon } from '../Icon';
 
 /**
@@ -13,7 +11,7 @@ import { Icon } from '../Icon';
 export function CooperSeen() {
     const seen = cooperSeenPoll.use();
     const cam = cameraPoll.use();
-    const [live, setLive] = useState(false);
+    const navigate = useNavigate();
     if (!seen?.enabled) return null;
 
     const canWatch = Boolean(cam?.online && !cam.private && cam.asleep === false);
@@ -24,7 +22,7 @@ export function CooperSeen() {
         return (
             <div className="cooper-seen">
                 {photo && (
-                    <button type="button" className="cooper-seen-photo" onClick={() => canWatch && setLive(true)} aria-label="Voir Cooper en direct">
+                    <button type="button" className="cooper-seen-photo" onClick={() => canWatch && navigate('/camera')} aria-label="Voir Cooper en direct">
                         <img src={photo} alt="Cooper vu par la caméra" />
                     </button>
                 )}
@@ -32,8 +30,7 @@ export function CooperSeen() {
                     <b><Icon name="camera" size={14} strokeWidth={2.2} /> Caméra du salon</b>
                     <span>{seen.line ?? 'Elle guette Cooper pendant votre absence.'}</span>
                 </span>
-                {canWatch && <button type="button" className="cooper-seen-btn" onClick={() => setLive(true)}>Voir Cooper</button>}
-                <AnimatePresence>{live && <CameraLive key="live" onClose={() => setLive(false)} />}</AnimatePresence>
+                {canWatch && <button type="button" className="cooper-seen-btn" onClick={() => navigate('/camera')}>Voir Cooper</button>}
             </div>
         );
     }

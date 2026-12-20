@@ -1,8 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
-import { WidgetSheet } from '../home/widgets/WidgetCard';
 import { Icon } from '../Icon';
-import { CameraTalk } from './CameraTalk';
 
 type Mode = 'connecting' | 'video' | 'photos' | 'error';
 
@@ -52,13 +50,16 @@ function CameraPad() {
 
 /**
  * Le salon en direct. Vidéo HEVC relayée par le Pi (/api/camera/live.mp4) ; un écran qui ne lit
- * pas le HEVC passe aux photos toutes les 2 s. Fermer le panneau coupe le flux.
+ * pas le HEVC passe aux photos toutes les 2 s. Démonter l'image coupe le flux.
  */
-export function CameraLive({ onClose }: { onClose: () => void }) {
+export function CameraStage({ onLive }: { onLive?: (live: boolean) => void }) {
     const video = useRef<HTMLVideoElement>(null);
     const [mode, setMode] = useState<Mode>('connecting');
     const [muted, setMuted] = useState(true);
     const [photo, setPhoto] = useState<string | null>(null);
+    const live = mode === 'video' || (mode === 'photos' && Boolean(photo));
+
+    useEffect(() => { onLive?.(live); }, [live, onLive]);
 
     // Pas d'image au bout de 20 s (la 1re connexion à la caméra en prend 5 à 10) : on passe aux photos
     useEffect(() => {
@@ -98,7 +99,7 @@ export function CameraLive({ onClose }: { onClose: () => void }) {
     }, [mode]);
 
     return (
-        <WidgetSheet title="Salon en direct" className="camera-sheet" onClose={onClose}>
+        <div className="camera-stage-wrap">
             <div className="camera-stage">
                 {mode !== 'photos' && mode !== 'error' && (
                     <video ref={video} src="/api/camera/live.mp4" autoPlay playsInline muted={muted}
@@ -111,18 +112,15 @@ export function CameraLive({ onClose }: { onClose: () => void }) {
                 {mode === 'photos' && photo && <img src={photo} alt="Le salon" />}
                 {mode === 'connecting' && <span className="camera-stage-note">Connexion à la caméra…</span>}
                 {mode === 'error' && <span className="camera-stage-note">La caméra ne répond pas. Elle est peut-être débranchée.</span>}
-                {(mode === 'video' || (mode === 'photos' && photo)) && <span className="camera-live-pill"><i /> En direct</span>}
-                {(mode === 'video' || (mode === 'photos' && photo)) && <CameraPad />}
-            </div>
-            <div className="camera-actions">
+                {live && <span className="camera-live-pill"><i /> En direct</span>}
+                {live && <CameraPad />}
                 {mode === 'video' && (
-                    <button type="button" className="camera-btn" onClick={() => setMuted((m) => !m)}>
+                    <button type="button" className="camera-sound" onClick={() => setMuted((m) => !m)} aria-pressed={!muted}>
                         <Icon name="volume" size={18} strokeWidth={2} /> {muted ? 'Écouter' : 'Couper le son'}
                     </button>
                 )}
-                {mode === 'photos' && <p className="wcard-line camera-note">Cet écran ne lit pas la vidéo de la caméra : une image toutes les 2 s.</p>}
             </div>
-            {(mode === 'video' || mode === 'photos') && <CameraTalk />}
-        </WidgetSheet>
+            {mode === 'photos' && <p className="wcard-line camera-note">Cet écran ne lit pas la vidéo de la caméra : une image toutes les 2 s.</p>}
+        </div>
     );
 }

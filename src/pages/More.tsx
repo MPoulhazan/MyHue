@@ -3,6 +3,8 @@ import { useHomeData, isRoomThermo } from '../hooks/useHome';
 import { Icon } from '../components/Icon';
 import type { IconName } from '../components/Icon';
 import { fmt } from '../components/home/cards';
+import { cameraPoll } from '../components/home/widgets/polls';
+import { cameraState } from '../components/camera/cameraState';
 import './More.css';
 
 // ── Téléphone, onglet « Plus » : tout ce qui n'a pas d'onglet ────────────────
@@ -16,11 +18,13 @@ export function More() {
     const target = t?.enabled && t.target != null ? t.target : home.heating?.power ? home.heating.temperature : null;
     const heat = `${fmt(room?.props.temperature)}°${target != null ? ` → ${String(target).replace('.', ',')}°` : ' · arrêté'}`;
 
+    const camera = cameraPoll.use();
     const big: Entry[] = [
         { to: '/climate', label: 'Chauffage', icon: 'thermo', sub: heat },
         { to: '/journee', label: 'Ma journée', icon: 'user', sub: 'agenda, trajets' },
         { to: '/nos-sorties', label: 'Sorties', icon: 'heart', sub: 'idées, ce soir à deux' },
         { to: '/maison', label: 'Maison 3D', icon: 'home', sub: 'les lampes en plan' },
+        ...(camera?.enabled ? [{ to: '/camera', label: 'Caméra', icon: 'camera' as const, sub: cameraState(camera).pill }] : []),
     ];
     const list: Entry[] = [
         { to: '/settings/cooper', label: 'Cooper', icon: 'bowl', sub: 'repas, appel vidéo' },
