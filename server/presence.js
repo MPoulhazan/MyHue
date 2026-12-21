@@ -7,6 +7,7 @@ import * as haService from './haService.js';
 import * as journal from './journal.js';
 import { bus } from './events.js';
 import * as wifi from './wifiPresence.js';
+import { ownerAlone } from './wifiPresenceLogic.js';
 
 const POLL_MS = 60_000;
 // entity_id -> { name, state: 'home' | 'not_home' | zone | 'unknown', since }
@@ -66,6 +67,9 @@ export const anyoneHome = () => {
     const w = wifi.someoneHome();
     return w !== null ? w : gpsAnyoneHome();
 };
+
+/** Seul le téléphone du propriétaire (Pixel 7) est sur le Wi-Fi. Jamais d'après le seul GPS. */
+export const onlyOwnerHome = () => ownerAlone(wifi.phonesHereNow());
 
 /** Depuis quand la maison est vide (ms), ou null. */
 export const emptySince = () => emptyAt;

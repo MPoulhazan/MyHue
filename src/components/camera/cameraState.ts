@@ -15,6 +15,7 @@ export function cameraState(view: CameraView): { level: Level; pill: string; lin
             line: view.private ? 'En veille pendant que vous êtes là : elle ne filme pas.' : 'Coupée à la main jusqu’à votre retour.',
         };
     }
+    if (view.solo) return { level: 'warn', pill: 'Allumée', line: 'Allumée : vous êtes seul à la maison (seul le Pixel 7 est sur le Wi-Fi).' };
     if (view.private) {
         const until = view.wakeUntil ? ` Elle se rendort à ${hourOf(view.wakeUntil)}.` : '';
         return view.canSleep

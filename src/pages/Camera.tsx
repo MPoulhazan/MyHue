@@ -16,7 +16,7 @@ import './Dashboard.css';
 function CameraSettings({ view, onTested }: { view: CameraView; onTested: () => void }) {
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
-    const toggle = async (change: Partial<Pick<CameraView, 'autoSleep' | 'motionClips'>>) => {
+    const toggle = async (change: Partial<Pick<CameraView, 'autoSleep' | 'awakeWhenSolo' | 'motionClips'>>) => {
         setBusy(true);
         setError(null);
         try {
@@ -55,6 +55,16 @@ function CameraSettings({ view, onTested }: { view: CameraView; onTested: () => 
             ) : (
                 <p className="wcard-line">MyHue n’a pas encore la clé de la caméra : il ne regarde pas quand quelqu’un est là, mais ne peut pas la mettre en veille.</p>
             )}
+            {view.canSleep && view.autoSleep ? (
+                <div className="camera-switch">
+                    <span>
+                        <b>Allumée quand je suis seul</b>
+                        <small>Si le Pixel 7 est le seul téléphone sur le Wi-Fi, elle reste allumée. Dès qu’un autre téléphone arrive, elle se rendort (en moins d’une minute).</small>
+                    </span>
+                    <button type="button" className={`camera-toggle ${view.awakeWhenSolo !== false ? 'on' : ''}`} role="switch" aria-checked={view.awakeWhenSolo !== false}
+                        aria-label="Allumée quand je suis seul" disabled={busy} onClick={() => toggle({ awakeWhenSolo: view.awakeWhenSolo === false })}><i /></button>
+                </div>
+            ) : null}
             <div className="camera-switch">
                 <span>
                     <b>Clips sur mouvement, maison vide</b>

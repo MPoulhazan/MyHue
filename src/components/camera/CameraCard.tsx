@@ -19,6 +19,10 @@ export interface CameraView {
     canSleep: boolean;
     /** Veille quand quelqu'un est là, réveil maison vide */
     autoSleep: boolean;
+    /** Reste allumée quand seul le Pixel 7 est à la maison */
+    awakeWhenSolo?: boolean;
+    /** En ce moment, seul le Pixel 7 est là (et le réglage est actif) */
+    solo?: boolean;
     /** Clips sur mouvement quand la maison est vide */
     motionClips: boolean;
     /** Coupée à la main jusqu'au prochain retour */

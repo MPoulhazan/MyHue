@@ -198,3 +198,14 @@ test('returnSummary : compte personnes, Cooper, mouvements ; rien si absence cou
     assert.equal(returnSummary(items, 0, 30 * 60_000), null);
     assert.equal(returnSummary([], 0, H).text, 'Pendant votre absence (60 min), rien n’a bougé devant la caméra.');
 });
+
+import { cameraHome } from './cameraLogic.js';
+
+test('owner alone at home: the camera sees an empty flat', () => {
+    assert.equal(cameraHome(true, true), false);
+    assert.equal(cameraHome(true, false), true);
+    assert.equal(cameraHome(false, true), false);
+    assert.equal(cameraHome(null, true), null);
+    assert.equal(wantedPower({ anyoneHome: cameraHome(true, true) }), true, 'stays on when alone');
+    assert.equal(cameraRelevance({ enabled: true, online: true, private: false, solo: true, asleep: false }).summary, 'allumée, vous êtes seul');
+});

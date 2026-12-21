@@ -39,3 +39,20 @@ test('at least one phone seen in the last 15 min means someone is home', () => {
     assert.equal(phonesSayHome([pixel7, { ...pixel9, lastSeen: now - 16 * 60_000 }], {}, now), false, 'both gone');
     assert.equal(phonesSayHome([{ mac: 'c', name: 'LAPTOP', lastSeen: now }], {}, now), null, 'no phone known');
 });
+
+import { phonesHere, ownerAlone } from './wifiPresenceLogic.js';
+
+test('owner alone: only the Pixel 7 is on the Wi-Fi', () => {
+    const now = 10 * RECENT_MS;
+    const pixel7 = { mac: 'a', name: 'Pixel-7', lastSeen: now - 60_000 };
+    const pixel9 = { mac: 'b', name: 'Pixel-9', lastSeen: now - 60_000 };
+    assert.deepEqual(phonesHere([pixel7, { ...pixel9, lastSeen: now - 20 * 60_000 }], {}, now).map((d) => d.name), ['Pixel-7']);
+    assert.equal(ownerAlone(['Pixel-7']), true);
+    assert.equal(ownerAlone(['Pixel-7.ht.home']), true);
+    assert.equal(ownerAlone(['Pixel-7', 'Pixel-9']), false, 'someone else is here');
+    assert.equal(ownerAlone(['Pixel-9']), false);
+    assert.equal(ownerAlone(['Pixel-7a']), false, 'not the same phone');
+    assert.equal(ownerAlone(['Pixel-70']), false);
+    assert.equal(ownerAlone([]), false, 'nobody');
+    assert.equal(ownerAlone(null), false, 'Wi-Fi presence unknown');
+});

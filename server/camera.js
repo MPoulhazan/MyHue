@@ -27,7 +27,7 @@ import * as miio from './miio.js';
 import { deviceToken } from './xiaomiCloud.js';
 import { randomUUID } from 'crypto';
 import { synthesize } from './tts.js';
-import { onlineAfterCheck, isPrivate, wantedPower, MANUAL_WAKE_MS } from './cameraLogic.js';
+import { onlineAfterCheck, isPrivate, cameraHome, wantedPower, MANUAL_WAKE_MS } from './cameraLogic.js';
 
 const STREAM = (process.env.CAMERA_STREAM || 'salon_cam').trim();
 const GO2RTC = (process.env.GO2RTC_URL || 'http://127.0.0.1:1984').replace(/\/$/, '');
@@ -38,8 +38,8 @@ const SNAPSHOT_TIMEOUT_MS = 20_000; // la première connexion P2P prend quelques
 const SNAPSHOT_REUSE_MS = 3_000;
 const FILE = dataFile('camera.json');
 
-// { autoSleep, holdOff, motionClips, token } — le token ne sort jamais de ce fichier
-let config = { autoSleep: true, holdOff: false, motionClips: true, token: null };
+// { autoSleep, awakeWhenSolo, holdOff, motionClips, token } — le token ne sort jamais de ce fichier
+let config = { autoSleep: true, awakeWhenSolo: true, holdOff: false, motionClips: true, token: null };
 try {
     if (existsSync(FILE)) config = { ...config, ...JSON.parse(readFileSync(FILE, 'utf8')) };
 } catch (err) {
@@ -58,6 +58,11 @@ let wakeUntil = null;
 let wakeTimer = null;
 let tokenTriedAt = 0;
 let shot = null; // { at, jpeg }
+
+/** Seul le propriétaire est là (Pixel 7 seul sur le Wi-Fi) et la caméra peut rester allumée. */
+const solo = () => config.awakeWhenSolo !== false && presence.anyoneHome() === true && presence.onlyOwnerHome();
+/** La présence vue par la caméra : « vide » quand le propriétaire est seul. */
+const homeNow = () => cameraHome(presence.anyoneHome(), solo());
 let shooting = null;
 
 /** L'IP, le did et la région de la caméra, d'après l'URL du flux dans go2rtc. */
@@ -155,9 +160,9 @@ export async function recordClip(seconds = 15) {
 /** Met la caméra dans l'état voulu (veille automatique, réveil ou coupure à la main). */
 async function reconcile() {
     if (!ENABLED || !health?.online || !config.token || !power) return;
-    const want = wantedPower({ autoSleep: config.autoSleep, anyoneHome: presence.anyoneHome(), holdOff: config.holdOff, wakeUntil });
+    const want = wantedPower({ autoSleep: config.autoSleep, anyoneHome: homeNow(), holdOff: config.holdOff, wakeUntil });
     if (want === null || (power === 'on') === want) return;
-    const why = config.holdOff ? 'coupée à la main' : wakeUntil && wakeUntil > Date.now() ? 'à la demande' : want ? 'maison vide' : 'quelqu’un est là';
+    const why = config.holdOff ? 'coupée à la main' : wakeUntil && wakeUntil > Date.now() ? 'à la demande' : want ? (solo() ? 'vous êtes seul' : 'maison vide') : 'quelqu’un est là';
     await setPower(want, why).catch((err) => console.warn('[Caméra] Veille :', err.message));
 }
 
@@ -195,10 +200,12 @@ export async function check() {
 export const getView = () => ({
     enabled: ENABLED,
     online: Boolean(health?.online),
-    private: isPrivate(presence.anyoneHome()),
+    private: isPrivate(homeNow()),
     asleep: power === null ? null : power === 'off',
     canSleep: Boolean(config.token),
     autoSleep: config.autoSleep,
+    awakeWhenSolo: config.awakeWhenSolo !== false,
+    solo: solo(),
     motionClips: config.motionClips !== false,
     holdOff: config.holdOff,
     wakeUntil: wakeUntil && wakeUntil > Date.now() ? wakeUntil : null,
@@ -215,7 +222,7 @@ export const getView = () => ({
 export async function setManual(on) {
     if (!health?.online) throw new Error('La caméra est débranchée');
     clearTimeout(wakeTimer);
-    const home = isPrivate(presence.anyoneHome());
+    const home = isPrivate(homeNow());
     if (on) {
         config.holdOff = false;
         wakeUntil = home && config.autoSleep ? Date.now() + MANUAL_WAKE_MS : null;
@@ -229,9 +236,10 @@ export async function setManual(on) {
     return getView();
 }
 
-/** Réglages de l'écran Caméra : { autoSleep?, motionClips? }. */
-export async function setSettings({ autoSleep, motionClips } = {}) {
+/** Réglages de l'écran Caméra : { autoSleep?, awakeWhenSolo?, motionClips? }. */
+export async function setSettings({ autoSleep, awakeWhenSolo, motionClips } = {}) {
     if (typeof autoSleep === 'boolean') config.autoSleep = autoSleep;
+    if (typeof awakeWhenSolo === 'boolean') config.awakeWhenSolo = awakeWhenSolo;
     if (typeof motionClips === 'boolean') config.motionClips = motionClips;
     save();
     await reconcile();
@@ -245,7 +253,7 @@ export async function voiceAnswer(cmd) {
     if (!health?.online) return 'La caméra du salon est débranchée.';
     if (cmd === 'status') {
         if (power === 'off') return 'La caméra du salon est en veille : elle ne filme pas.';
-        if (power === 'on') return isPrivate(presence.anyoneHome()) ? 'La caméra du salon est allumée.' : 'La caméra du salon veille sur l’appartement.';
+        if (power === 'on') return isPrivate(homeNow()) ? 'La caméra du salon est allumée.' : 'La caméra du salon veille sur l’appartement.';
         return 'La caméra du salon est branchée.';
     }
     const v = await setManual(cmd === 'on');
@@ -324,7 +332,7 @@ export const talkClip = (id) => talkClips.get(id) || null;
 export function talkBlocked() {
     if (!ENABLED) return 'la caméra n’est pas configurée';
     if (!health?.online) return 'la caméra est débranchée';
-    if (power !== 'on') return isPrivate(presence.anyoneHome()) ? 'la caméra dort, quelqu’un est à la maison' : 'la caméra est en veille';
+    if (power !== 'on') return isPrivate(homeNow()) ? 'la caméra dort, quelqu’un est à la maison' : 'la caméra est en veille';
     return null;
 }
 
@@ -389,6 +397,16 @@ export function start() {
     if (!ENABLED) return;
     check().catch(() => {});
     setInterval(() => check().catch(() => {}), CHECK_MS);
+    // Seul / pas seul change sans événement de présence (quelqu'un rentre pendant que je suis là) :
+    // on regarde chaque minute et on rendort ou réveille tout de suite.
+    let wasSolo = solo();
+    setInterval(() => {
+        const now = solo();
+        if (now === wasSolo) return;
+        wasSolo = now;
+        if (!now) { wakeUntil = null; clearTimeout(wakeTimer); }
+        reconcile().catch(() => {});
+    }, 60_000);
     bus.on('presence', (e) => {
         if (e?.anyoneHome === true) {
             // Retour : la coupure à la main et le réveil à la demande s'arrêtent là

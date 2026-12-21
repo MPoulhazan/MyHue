@@ -12,7 +12,7 @@ import { promises as dnsp } from 'dns';
 import os from 'os';
 import { readFileSync, writeFileSync, existsSync } from 'fs';
 import { dataFile } from './dataDir.js';
-import { parseArp, isPhone, isPrivateMac, phonesSayHome, RECENT_MS } from './wifiPresenceLogic.js';
+import { parseArp, isPhone, isPrivateMac, phonesSayHome, phonesHere, RECENT_MS } from './wifiPresenceLogic.js';
 
 const FILE = dataFile('wifi-presence.json');
 const CHECK_MS = 60_000;
@@ -119,6 +119,9 @@ const tick = async () => {
 };
 
 /** true / false, ou null si la présence Wi-Fi ne sait rien (aucun téléphone, ou pas sur le Pi). */
+/** Noms des téléphones là en ce moment, ou null si la présence Wi-Fi ne sait rien. */
+export const phonesHereNow = () => (available ? phonesHere([...devices.values()], choices, Date.now()).map((d) => d.name || d.mac) : null);
+
 export const someoneHome = () => (available ? phonesSayHome([...devices.values()], choices, Date.now()) : null);
 
 /** Liste pour l'écran : téléphones d'abord, puis le reste ; les appareils de la maison connus sont écartés. */

@@ -38,3 +38,12 @@ export const phonesSayHome = (devices, choices, now) => {
     if (!phones.length) return null;
     return phones.some((d) => now - d.lastSeen < RECENT_MS);
 };
+
+/** Téléphones vus sur le réseau dans les 15 dernières minutes. */
+export const phonesHere = (devices, choices, now) => devices.filter((d) => isPhone(d, choices) && now - d.lastSeen < RECENT_MS);
+
+/** Le téléphone du propriétaire, d'après le nom donné par la box. */
+export const OWNER_PHONE = /pixel[-_ ]?7(?![0-9a-z])/i;
+
+/** Les téléphones là sont tous celui du propriétaire (et il y en a au moins un). */
+export const ownerAlone = (names, owner = OWNER_PHONE) => Array.isArray(names) && names.length > 0 && names.every((n) => owner.test(String(n || '')));

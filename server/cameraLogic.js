@@ -25,6 +25,12 @@ export function onlineAfterCheck(prev, ok, now) {
 export const isPrivate = (anyoneHome) => anyoneHome === true;
 
 /**
+ * La présence telle que la caméra la voit : si seul le propriétaire est là (son Pixel 7 est le
+ * seul téléphone sur le Wi-Fi) et que le réglage le permet, elle fait comme si l'appart était vide.
+ */
+export const cameraHome = (anyoneHome, solo = false) => (anyoneHome === true && solo ? false : anyoneHome);
+
+/**
  * La caméra doit-elle être allumée (true) ou en veille (false) ? null : on ne touche à rien.
  * - coupée à la main (holdOff) : en veille, jusqu'au prochain retour à la maison ;
  * - réveillée à la main (wakeUntil dans le futur) : allumée ;
@@ -48,6 +54,7 @@ export function cameraRelevance(view) {
     if (!view?.enabled) return state('hidden', 'pas de caméra');
     if (!view.online) return state('hidden', 'débranchée');
     const asleep = view.asleep === true;
+    if (view.solo && !asleep) return state('now', 'allumée, vous êtes seul');
     if (view.private) {
         if (asleep) return state('calm', 'en veille, vous êtes là');
         if (view.canSleep) return state('now', 'allumée, vous êtes là');
