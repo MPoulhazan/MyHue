@@ -55,9 +55,9 @@ export const fireWarmupBody = () => ({
 });
 
 /** Corps v2 : allumer en feu de cheminée (avec couleur et vitesse si la lampe connaît effects_v2). */
-export const fireOnBody = (v2Light = null) => ({
+export const fireOnBody = (v2Light = null, brightness = FIRE_FULL) => ({
     on: { on: true },
-    dimming: { brightness: FIRE_FULL },
+    dimming: { brightness },
     ...(v2Light?.effects_v2
         ? { effects_v2: { action: { effect: 'fire', parameters: { color: { xy: FIRE.xy }, speed: FIRE.speed } } } }
         : { effects: { effect: 'fire' } }),
@@ -220,3 +220,20 @@ export function cinemaRelevance(status) {
     if (status?.active) return { id: 'cinema', relevance: 'now', summary: 'lumières tamisées', until: null };
     return { id: 'cinema', relevance: 'hidden', summary: status?.dismissed ? 'lumière remise' : 'pas de séance', until: null };
 }
+
+/**
+ * Garde du feu (souhait du 2026-12-21) : le feu reste à 100 %, sauf réglage fait à la main dans l'appli.
+ * Le cube et l'interrupteur ne changent que les ampoules ; s'ils touchent la table basse, on la remet.
+ * @param v2Light la lampe lue sur le pont (v2) ; target la luminosité voulue (%)
+ * @returns 'off' (éteinte : on respecte) | 'restore' (effet perdu ou luminosité changée) | null
+ */
+export function fireGuardAction(v2Light, target = FIRE_FULL) {
+    if (!v2Light || !v2Light.on?.on) return 'off';
+    if (v2Light.effects?.status !== 'fire') return 'restore';
+    const bri = v2Light.dimming?.brightness;
+    if (typeof bri === 'number' && Math.abs(bri - target) > 2) return 'restore';
+    return null;
+}
+
+/** Luminosité (%) demandée par l'appli dans un PUT v1 /lights/<id>/state, ou null. */
+export const appBrightness = (body) => (typeof body?.bri === 'number' ? Math.max(1, Math.min(100, Math.round((body.bri / 254) * 100))) : null);

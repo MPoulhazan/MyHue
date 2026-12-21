@@ -146,3 +146,18 @@ test('cinemaRelevance : une carte seulement pendant la séance', () => {
     assert.equal(cinemaRelevance({ active: false }).relevance, 'hidden');
     assert.equal(cinemaRelevance(null).relevance, 'hidden');
 });
+
+test('fire guard: off is respected, lost effect or dimmed fire is restored', async () => {
+    const { fireGuardAction, appBrightness } = await import('./fireplaceLogic.js');
+    const lit = (brightness, status = 'fire') => ({ on: { on: true }, dimming: { brightness }, effects: { status } });
+    assert.equal(fireGuardAction(null), 'off');
+    assert.equal(fireGuardAction({ on: { on: false } }), 'off');
+    assert.equal(fireGuardAction(lit(100)), null);
+    assert.equal(fireGuardAction(lit(40)), 'restore');
+    assert.equal(fireGuardAction(lit(100, 'no_effect')), 'restore');
+    assert.equal(fireGuardAction(lit(40), 40), null);
+    assert.equal(appBrightness({ bri: 254 }), 100);
+    assert.equal(appBrightness({ bri: 127 }), 50);
+    assert.equal(appBrightness({ on: false }), null);
+    assert.deepEqual(fireOnBody(null, 40).dimming, { brightness: 40 });
+});

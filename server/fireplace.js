@@ -19,12 +19,22 @@ import * as sensorRegistry from './sensorRegistry.js';
 import * as away from './away.js';
 import {
     pickFireplaceLight, fireOnBody, fireWarmupBody, FIRE_FADE_MS, fireOffBody, supportsFire, FALLBACK_STATE, FIRE_BRIGHTNESS,
-    effectLabel, shouldLightOnReturn,
+    effectLabel, shouldLightOnReturn, fireGuardAction, appBrightness, FIRE_FULL,
 } from './fireplaceLogic.js';
 
 const WANTED = (process.env.FIREPLACE_LIGHT || '').trim();
 const TZ = process.env.TZ || 'America/Toronto';
 const RETURN_DELAY_MS = 8000; // le retour (away.js) rallume la maison au blanc : le feu passe après
+const GUARD_MS = 4000; // ronde de la garde du feu
+const GUARD_QUIET_MS = 2500; // juste après notre propre envoi, le pont n'a pas encore l'état à jour
+
+// Garde du feu (2026-12-21) : tant qu'il brûle, il reste à 100 % (ou au niveau choisi à la main dans l'appli).
+// Le cube, l'interrupteur ou une scène du salon qui le baissent ou lui ôtent l'effet : on le remet.
+// Éteint (interrupteur, « éteins tout ») : on respecte, la garde s'arrête.
+let guard = null; // { target, sentAt } ou null
+let fireLightId = null;
+const arm = (target = FIRE_FULL) => { guard = { target, sentAt: Date.now() }; };
+const disarm = () => { guard = null; };
 
 /** La lampe v1 ({ id, name, state }) et sa jumelle v2 (si le pont répond en v2). */
 export async function findLight() {
@@ -50,6 +60,7 @@ export const burning = (light) => Boolean(light.v2 ? light.v2.on?.on && light.v2
  */
 export async function turnOn(source = 'voix', effect = 'fire', light = null) {
     light ||= await findLight();
+    fireLightId = light.id;
     circadian.markManual([light.id]);
     if (light.v2 && supports(light.v2, effect)) {
         if (effect === 'fire') {
@@ -60,7 +71,9 @@ export async function turnOn(source = 'voix', effect = 'fire', light = null) {
                 await new Promise((r) => setTimeout(r, FIRE_FADE_MS + 100));
             }
             await hueV2Put('light', light.v2.id, fireOnBody(light.v2));
+            arm();
         } else {
+            disarm();
             await hueV2Put('light', light.v2.id, { on: { on: true }, dimming: { brightness: FIRE_BRIGHTNESS }, effects: { effect } });
         }
         journal.log({ kind: 'fireplace', title: `Table basse : ${effectLabel(effect)}`, data: { source, light: light.name } });
@@ -75,6 +88,7 @@ export async function turnOn(source = 'voix', effect = 'fire', light = null) {
 /** Effet coupé, lampe allumée (« enlève l'effet ») : le circadien la reprend. */
 export async function clearEffect(light = null) {
     light ||= await findLight();
+    disarm();
     if (light.v2) await hueV2Put('light', light.v2.id, { effects: { effect: 'no_effect' } });
     circadian.unmarkManual([light.id]);
     return { name: light.name };
@@ -82,6 +96,7 @@ export async function clearEffect(light = null) {
 
 export async function turnOff(source = 'voix', light = null) {
     light ||= await findLight();
+    disarm();
     if (light.v2) await hueV2Put('light', light.v2.id, fireOffBody());
     else await hueClient.put(`/lights/${light.id}/state`, { on: false });
     circadian.unmarkManual([light.id]);
@@ -124,6 +139,37 @@ export async function voiceAnswer(command) {
     return `Table basse en ${effectLabel(command.effect)}.`;
 }
 
+/** L'id v1 de la table basse quand le feu brûle (le cube la laisse de côté), sinon null. */
+export const guardedLightId = () => (guard ? fireLightId : null);
+
+/**
+ * Proxy /api/hue (l'appli) : un réglage de luminosité fait à la main sur la table basse devient
+ * le niveau gardé ; l'éteindre à la main arrête la garde.
+ */
+export function noteHueCommand(url, body) {
+    const m = /^\/lights\/(\d+)\/state/.exec(url || '');
+    if (!guard || !m || m[1] !== fireLightId) return;
+    if (body?.on === false) return disarm();
+    const bri = appBrightness(body);
+    if (bri != null) guard = { target: bri, sentAt: Date.now() };
+}
+
+/** Une ronde : remet le feu s'il a été baissé ou a perdu l'effet. */
+export async function holdFire() {
+    if (!guard || Date.now() - guard.sentAt < GUARD_QUIET_MS) return;
+    const light = await findLight();
+    fireLightId = light.id;
+    if (!guard) return;
+    if (!light.v2 || !supportsFire(light.v2)) return disarm();
+    const action = fireGuardAction(light.v2, guard.target);
+    if (action === 'off') return disarm();
+    if (action !== 'restore') return;
+    guard.sentAt = Date.now();
+    // Pas de dynamics : une transition coupe l'effet sur la bande (bug du 2026-12-04)
+    await hueV2Put('light', light.v2.id, fireOnBody(light.v2, guard.target));
+    circadian.markManual([light.id]);
+}
+
 // --- Retour de la balade de Cooper ---
 
 let prevDoorAt = null;
@@ -158,5 +204,8 @@ export const start = () => {
         if (prop !== 'isOpen' || value !== true || sensor.type !== 'door' || !sensorRegistry.isEntrance(sensor.name)) return;
         onEntranceOpen(away.getView().phase !== 'home').catch((e) => console.warn('🔥 Retour de balade:', e.message));
     });
+    // Feu déjà allumé au démarrage (redéploiement) : la garde reprend à 100 %
+    findLight().then((l) => { fireLightId = l.id; if (burning(l) && l.v2) arm(); }).catch(() => {});
+    setInterval(() => holdFire().catch((e) => console.warn('🔥 Garde du feu:', e.message)), GUARD_MS).unref?.();
     console.log('🔥 Table basse : cheminée prête');
 };

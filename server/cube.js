@@ -132,6 +132,8 @@ const handle = async ({ gesture, face: side, angle }) => {
     switch (gesture) {
         case 'flip': {
             const label = await applyFace(side);
+            // Une scène du salon a pu baisser le feu ou lui ôter l'effet : la garde le remet tout de suite
+            if (fireplace.guardedLightId()) setTimeout(() => fireplace.holdFire().catch(() => {}), 1500).unref?.();
             remember('flip', label ? `Face ${side} : ${label}` : `Face ${side} : rien de réglé`);
             if (label) journal.log({ kind: 'system', title: `Cube : ${label}`, data: { face: side } });
             return;
@@ -150,7 +152,13 @@ const handle = async ({ gesture, face: side, angle }) => {
             // comme l'étagère, reste éteinte). Salon tout éteint : on rallume les lampes réglables
             // seulement, jamais les prises (pas de luminosité, état choisi à la main).
             const { data } = await hueClient.get(`/groups/${config.groupId}`);
-            if (data?.state?.any_on) {
+            const fireId = fireplace.guardedLightId();
+            if (data?.state?.any_on && fireId && (data.lights || []).includes(fireId)) {
+                // Le feu brûle : il reste à 100 %, le cube ne varie que les ampoules allumées
+                const { data: lights } = await hueClient.get('/lights');
+                const lit = data.lights.filter((id) => id !== fireId && lights?.[id]?.state?.on && 'bri' in lights[id].state);
+                await executeActions(lit.map((id) => ({ type: 'set_light_state', id, state: { bri_inc, transitiontime: 3 } })), 'cube');
+            } else if (data?.state?.any_on) {
                 await executeActions([{ type: 'set_group_state', id: config.groupId, state: { bri_inc, transitiontime: 3 } }], 'cube');
             } else {
                 await turnOnSalon({ bri_inc, transitiontime: 3 });

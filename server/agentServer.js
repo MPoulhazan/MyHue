@@ -71,6 +71,7 @@ app.use('/api/hue', (req, res) => {
     if (req.method === 'PUT') {
         circadian.noteHueCommand(req.url, req.body);
         entranceLight.noteHueCommand(req.url, req.body); // allumée à la main : elle reste jusqu'à ce qu'on l'éteigne
+        fireplace.noteHueCommand(req.url, req.body); // feu baissé à la main dans l'appli : ce niveau est gardé
     }
     hueProxy(req, res);
 });
