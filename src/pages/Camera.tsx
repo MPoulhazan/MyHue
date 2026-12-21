@@ -55,7 +55,7 @@ function CameraSettings({ view, onTested }: { view: CameraView; onTested: () => 
             ) : (
                 <p className="wcard-line">MyHue n’a pas encore la clé de la caméra : il ne regarde pas quand quelqu’un est là, mais ne peut pas la mettre en veille.</p>
             )}
-            {view.canSleep && view.autoSleep ? (
+            {view.canSleep ? (
                 <div className="camera-switch">
                     <span>
                         <b>Allumée quand je suis seul</b>

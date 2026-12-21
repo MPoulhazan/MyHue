@@ -160,7 +160,7 @@ export async function recordClip(seconds = 15) {
 /** Met la caméra dans l'état voulu (veille automatique, réveil ou coupure à la main). */
 async function reconcile() {
     if (!ENABLED || !health?.online || !config.token || !power) return;
-    const want = wantedPower({ autoSleep: config.autoSleep, anyoneHome: homeNow(), holdOff: config.holdOff, wakeUntil });
+    const want = wantedPower({ autoSleep: config.autoSleep || solo(), anyoneHome: homeNow(), holdOff: config.holdOff, wakeUntil });
     if (want === null || (power === 'on') === want) return;
     const why = config.holdOff ? 'coupée à la main' : wakeUntil && wakeUntil > Date.now() ? 'à la demande' : want ? (solo() ? 'vous êtes seul' : 'maison vide') : 'quelqu’un est là';
     await setPower(want, why).catch((err) => console.warn('[Caméra] Veille :', err.message));
