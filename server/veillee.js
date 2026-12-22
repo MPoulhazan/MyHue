@@ -10,6 +10,7 @@
 import { readFileSync, writeFileSync, existsSync } from 'fs';
 import { dataFile } from './dataDir.js';
 import * as journal from './journal.js';
+import * as christmasLights from './christmasLights.js';
 import * as castService from './castService.js';
 import * as musicPlayer from './musicPlayer.js';
 import * as youtube from './youtubeService.js';
@@ -171,6 +172,7 @@ export async function start(source = 'écran', now = Date.now()) {
     if (current) return getStatus(now);
     if (!veilleeAvailable(christmasSeason(now, TZ))) throw new Error('La veillée revient en décembre');
     const notes = [];
+    await christmasLights.yieldTo('veillée').catch(() => {}); // l'ambiance Noël laisse les lampes à la veillée
     const fire = hueBaseUrl ? await settle('Lampes', startFire, notes) : null;
     const log = await settle('Bûche', startLog, notes);
     const speaker = await settle('Musique', startJazz, notes);

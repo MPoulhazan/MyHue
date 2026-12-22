@@ -20,6 +20,8 @@ import * as cooper from '../cooper.js';
 import * as advent from '../advent.js';
 import { isAdventCommand } from '../adventLogic.js';
 import * as veillee from '../veillee.js';
+import * as christmasLights from '../christmasLights.js';
+import { christmasLightsCommand } from '../christmasLightsLogic.js';
 import { veilleeCommand } from '../veilleeLogic.js';
 import { fireplaceCommand, effectCommand, cinemaCommand } from '../fireplaceLogic.js';
 import * as cinema from '../cinema.js';
@@ -159,6 +161,13 @@ router.post('/api/agent', async (req, res) => {
         if (veilleeCmd) {
             const speech = await veillee.voiceAnswer(veilleeCmd).catch((e) => `La veillée n’a pas pu démarrer : ${e.message}.`);
             return res.json({ message: speech, actions: [], actionResults: [], tier: 'local', intent: 'veillee' });
+        }
+
+        // Niveau 0 : « Mets l'ambiance de Noël », « arrête les lumières de Noël » (décembre)
+        const noelLightsCmd = christmasLightsCommand(message);
+        if (noelLightsCmd) {
+            const speech = await christmasLights.voiceAnswer(noelLightsCmd).catch((e) => `L’ambiance Noël n’a pas pu s’allumer : ${e.message}.`);
+            return res.json({ message: speech, actions: [], actionResults: [], tier: 'local', intent: 'christmas-lights' });
         }
 
         // Niveau 0 : « Allume la cheminée », « table basse en bougie » : effets natifs Hue du ruban

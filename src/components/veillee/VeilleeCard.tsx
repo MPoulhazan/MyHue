@@ -2,6 +2,7 @@ import { useState } from 'react';
 import axios from 'axios';
 import { veilleePoll } from '../home/widgets/polls';
 import { StatusPill, WidgetCard } from '../home/widgets/WidgetCard';
+import { ChristmasLightsButton } from '../christmas/ChristmasLightsButton';
 import './Veillee.css';
 
 export interface VeilleeStatus {
@@ -60,6 +61,7 @@ export function VeilleeCard() {
                     </button>
                 </>
             )}
+            {!status.active && <ChristmasLightsButton className="in-card" />}
             {error && <p className="wcard-line veillee-note">{error}</p>}
         </WidgetCard>
     );

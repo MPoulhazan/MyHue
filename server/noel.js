@@ -9,6 +9,7 @@
 import { readFileSync, writeFileSync, existsSync } from 'fs';
 import { dataFile } from './dataDir.js';
 import * as journal from './journal.js';
+import * as christmasLights from './christmasLights.js';
 import * as zigbeeService from './zigbeeService.js';
 import * as sensorRegistry from './sensorRegistry.js';
 import * as sensorPause from './sensorPause.js';
@@ -100,6 +101,7 @@ export async function fire(source = 'mouvement', now = Date.now()) {
         store.endsAt = now + MAGIC_MS;
         save();
         const notes = [];
+        await christmasLights.yieldTo('matin de Noël').catch(() => {});
         if (hueBaseUrl) await sparkle().catch((e) => notes.push(`lampes : ${e.message}`));
         await carol().catch((e) => notes.push(`chant : ${e.message}`));
         scheduleEnd();

@@ -32,6 +32,7 @@ import * as circadian from '../circadian.js';
 import * as cooper from '../cooper.js';
 import * as advent from '../advent.js';
 import * as veillee from '../veillee.js';
+import * as christmasLights from '../christmasLights.js';
 import * as cinema from '../cinema.js';
 import * as fireplace from '../fireplace.js';
 import * as noel from '../noel.js';
@@ -306,6 +307,18 @@ router.post('/api/veillee/start', async (_req, res) => {
 router.post('/api/veillee/stop', async (_req, res) => {
     try {
         const status = await veillee.stop('écran');
+        homeFeed.invalidate();
+        res.json(status);
+    } catch (err) {
+        res.status(400).json({ error: err.message });
+    }
+});
+
+// Ambiance Noël des lampes (décembre) : bouton de l'écran Lumières et de la carte Veillée
+router.get('/api/christmas-lights', (_req, res) => res.json(christmasLights.getStatus()));
+router.post('/api/christmas-lights', async (req, res) => {
+    try {
+        const status = req.body?.on === false ? await christmasLights.stop('écran') : await christmasLights.start('écran');
         homeFeed.invalidate();
         res.json(status);
     } catch (err) {

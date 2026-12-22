@@ -6,6 +6,7 @@ import type { useHome, Ambiance, DashLight } from '../../hooks/useHome';
 import { Icon } from '../Icon';
 import { avgLevel, useLastLevel, useLevelGesture } from '../home/levels';
 import { HueStatus, RoomCard } from '../home/cards';
+import { ChristmasLightsButton } from '../christmas/ChristmasLightsButton';
 import './LightsPanel.css';
 
 // Écran Lumières : les pièces › une pièce › ses lampes (tablette et téléphone)
@@ -223,6 +224,7 @@ export function LightsPanel({ home, room, onRoom }: {
                             onOpen={() => onRoom(r)}
                             onLevel={(v) => home.setLevel(ls.map((l) => l.id), v)} />
                     ))}
+                    <ChristmasLightsButton />
                     <HueStatus />
                 </div>
             </section>
