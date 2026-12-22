@@ -70,3 +70,4 @@
 .au-music { display: inline-block; margin-left: 8px; padding: 2px 7px; border-radius: 6px; font-size: 11px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; vertical-align: 2px; }
 .au-music.cut { background: var(--h-bad-bg); color: var(--h-bad-text); }
 .au-music.resumed { background: var(--h-ok-bg); color: var(--h-ok-text); }
+.au-ch.app { background: var(--h-surface-2); color: var(--h-muted); }

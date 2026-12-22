@@ -455,7 +455,7 @@ const onOpen = async (ts) => {
             save();
             const text = `Attention, Cooper a déjà eu son repas de ${mealLabel(hit.meal)} à ${hm(first.at)}.`;
             journal.log({ kind: 'system', title: `Boîte de Cooper rouverte : déjà nourri à ${hm(first.at)}`, data: { meal: hit.meal } });
-            notifier.notify({ text: `⚠️ ${text}`, builtin: 'cooper.double' }).catch(() => {});
+            notifier.notify({ text: `⚠️ ${text}`, level: 'todo', builtin: 'cooper.double' }).catch(() => {});
             say(text, 'cooper.double');
         }
     } else if (hit) {
@@ -489,6 +489,7 @@ const alertLate = async (meal, date) => {
             text,
             buttons: [{ label: "✅ C'est fait", run: async () => (await markFed(meal.id, 'Telegram'), `Noté, Cooper a eu son repas de ${meal.label}.`) }],
             builtin: 'cooper.late',
+            level: 'todo',
         })
         .catch(() => {});
     if (!someoneHome()) return;

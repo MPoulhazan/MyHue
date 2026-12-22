@@ -19,6 +19,21 @@ import { bus } from './events.js';
 import { timeTriggerDue, describeTimeTrigger, cleanTimeTrigger, startVolume } from './scheduleLogic.js';
 import * as presence from './presence.js';
 import { silenceText } from './sensorSilence.js';
+import { silenceAlreadyTold } from './notifierLogic.js';
+
+// Capteur muet : un seul message par silence ({ "automationId|did": début du silence }), puis le résumé de la semaine
+const SILENCE_FILE = dataFile('silence-told.json');
+let silenceTold = {};
+try {
+    if (existsSync(SILENCE_FILE)) silenceTold = JSON.parse(readFileSync(SILENCE_FILE, 'utf8')) || {};
+} catch { /* fichier abîmé : on repart de zéro */ }
+const saveSilenceTold = () => {
+    try {
+        writeFileSync(SILENCE_FILE, JSON.stringify(silenceTold, null, 2), 'utf8');
+    } catch (err) {
+        console.error('❌ Sauvegarde des capteurs muets signalés impossible:', err.message);
+    }
+};
 
 const presenceState = () => presence.anyoneHome();
 
@@ -707,8 +722,16 @@ const runActions = async (a, actions, vars) => {
                         if (line) text += `\n${line}`;
                     }
                     journal.log({ kind: 'automation', title: text, data: { automationId: a.id, did: vars.did, level: action.level || 'info' } });
+                    if (vars.silenceStart != null) {
+                        const key = `${a.id}|${vars.did}`;
+                        if (silenceAlreadyTold(silenceTold[key], vars.silenceStart)) break; // déjà dit pour ce silence
+                        silenceTold[key] = vars.silenceStart;
+                        saveSilenceTold();
+                    }
                     await notifier.notify({
                         text,
+                        // Fumée, fuite, ouverture la nuit… : urgent ; le reste (porte terrasse, piles…) : à faire
+                        level: action.level === 'alert' ? 'urgent' : 'todo',
                         buttons: (action.buttons || []).map((b) => BUTTONS[b]?.(a, vars)).filter(Boolean),
                     });
                     break;
@@ -790,7 +813,10 @@ const evaluate = async () => {
                 const rt = runtime.get(key) || { since: null, fired: false, lastFiredAt: 0 };
                 runtime.set(key, rt);
                 const vars = { sensor: sensor.name, did: sensor.did, value };
-                if (a.trigger.prop === 'silentHours') vars.silence = silenceText(sensor.lastUpdated, now) ?? `${value} h`;
+                if (a.trigger.prop === 'silentHours') {
+                    vars.silence = silenceText(sensor.lastUpdated, now) ?? `${value} h`;
+                    vars.silenceStart = sensor.lastUpdated ? Date.parse(sensor.lastUpdated) : now - value * 3600_000;
+                }
 
                 if (!compare(value, a.trigger.operator, a.trigger.value)) {
                     if (rt.fired && a.onRelease.length) await runActions(a, a.onRelease, vars);

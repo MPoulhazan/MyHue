@@ -68,7 +68,7 @@ const onBridge = () => {
     if (ok && zigbeeAlerted) {
         zigbeeAlerted = false;
         journal.log({ kind: 'system', title: 'Zigbee de retour : les capteurs remontent à nouveau', data: {} });
-        notifier.notify({ text: '✅ Zigbee de retour : les capteurs remontent à nouveau.', silent: true, builtin: 'health.zigbee', detail: 'De retour' });
+        notifier.notify({ text: '✅ Zigbee de retour : les capteurs remontent à nouveau.', level: 'info', builtin: 'health.zigbee', detail: 'De retour' });
     }
 };
 

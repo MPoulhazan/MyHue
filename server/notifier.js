@@ -8,7 +8,28 @@ import axios from 'axios';
 import { randomBytes } from 'crypto';
 
 import * as builtins from './builtins.js';
-import { parsePeople, recipientsFor } from './notifierLogic.js';
+import * as journal from './journal.js';
+import { parsePeople, recipientsFor, deliveryFor } from './notifierLogic.js';
+
+const TZ = process.env.TZ || 'America/Toronto';
+const localMinutes = () => {
+    const [h, m] = new Date().toLocaleTimeString('fr-FR', { timeZone: TZ, hour: '2-digit', minute: '2-digit' }).split(':');
+    return Number(h) * 60 + Number(m);
+};
+
+/**
+ * Niveau du message : 'urgent' (son à toute heure), 'todo' (son le jour, muet la nuit),
+ * 'info' (pas de Telegram : trace dans l'appli et le résumé). Renvoie { send, silent }.
+ * Une info est notée ici ; l'appelant n'envoie rien.
+ */
+const deliver = ({ level, silent, builtin, detail, text }) => {
+    const d = deliveryFor(level, localMinutes(), silent);
+    if (!d.send) {
+        if (builtin) builtins.ran(builtin, 'app', detail || text.slice(0, 120));
+        else journal.log({ kind: 'info', title: text.slice(0, 200), data: { level: 'info' } });
+    }
+    return d;
+};
 
 const TOKEN = process.env.TELEGRAM_BOT_TOKEN;
 const USER_IDS = (process.env.TELEGRAM_ALLOWED_USER_IDS || '')
@@ -69,10 +90,14 @@ const chatsFor = async (to) => {
  * @param {{ label: string, run: () => Promise<string> }[]} [n.buttons]
  * @param {boolean} [n.silent]  sans son ni vibration (information, pas une alerte)
  * @param {'all'|string|string[]} [n.to]  destinataire : tout le monde (défaut) ou une ou plusieurs personnes
+ * @param {'urgent'|'todo'|'info'} [n.level]  voir deliver()
  */
-export const notify = async ({ text, buttons = [], silent = false, builtin = null, detail = '', to = 'all' }) => {
+export const notify = async ({ text, buttons = [], silent = false, builtin = null, detail = '', to = 'all', level = null }) => {
     // Automatisme intégré : son canal Telegram peut être coupé depuis l'appli
     if (builtin && !builtins.allows(builtin, 'telegram')) return false;
+    const d = deliver({ level, silent, builtin, detail, text });
+    if (!d.send) return false;
+    silent = d.silent;
     if (!isConfigured()) {
         console.warn('⚠️  Notification non envoyée (Telegram non configuré):', text);
         return false;
@@ -113,9 +138,12 @@ export const notify = async ({ text, buttons = [], silent = false, builtin = nul
  * @param {Buffer} m.data
  * @param {string} [m.caption]
  */
-export const sendMedia = async ({ kind, data, caption = '', silent = false, builtin = null, detail = '', to = 'all' }) => {
+export const sendMedia = async ({ kind, data, caption = '', silent = false, builtin = null, detail = '', to = 'all', level = null }) => {
     if (builtin && !builtins.allows(builtin, 'telegram')) return false;
     if (!isConfigured() || !data?.length) return false;
+    const d = deliver({ level, silent, builtin, detail, text: caption });
+    if (!d.send) return false;
+    silent = d.silent;
     const chats = await chatsFor(to);
     if (!chats.length) return false;
     const method = kind === 'video' ? 'sendVideo' : 'sendPhoto';

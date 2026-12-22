@@ -93,7 +93,14 @@ export const activityStats = (entries, from, to, automationNames = {}) => {
     const heating = inWeek.filter((e) => e.kind === 'heating');
     // Regroupé par automatisme : ses messages changent à chaque fois (« ouverte depuis 10 min », « 40 min »…)
     const automations = {};
-    for (const e of inWeek.filter((x) => x.kind === 'automation')) {
+    // Infos gardées dans l'appli, sans Telegram (tablette revenue, Zigbee revenu, pression…) : rappelées ici
+    const isInfo = (e) => e.kind === 'info' || (e.kind === 'automation' && e.data?.channel === 'app');
+    const infos = {};
+    for (const e of inWeek.filter(isInfo)) {
+        const title = e.data?.builtin ? e.title.split(' (appli seulement)')[0] : e.title;
+        infos[title] = (infos[title] || 0) + 1;
+    }
+    for (const e of inWeek.filter((x) => x.kind === 'automation' && !isInfo(x))) {
         const title = automationNames[e.data?.automationId] || e.title;
         automations[title] = (automations[title] || 0) + 1;
     }
@@ -102,6 +109,7 @@ export const activityStats = (entries, from, to, automationNames = {}) => {
         heatingOffs: heating.filter((e) => e.data?.state && e.data.state.power === false).length,
         flexPeaks: heating.filter((e) => /Pointe Flex D :/.test(e.title)).length,
         automations: Object.entries(automations).map(([title, count]) => ({ title, count })).sort((a, b) => b.count - a.count).slice(0, 5),
+        infos: Object.entries(infos).map(([title, count]) => ({ title, count })).sort((a, b) => b.count - a.count),
     };
 };
 
@@ -180,6 +188,8 @@ export const draftText = (facts) => {
     for (const x of a.automations.slice(0, 3)) lines.push(`⚙️ « ${x.title} » × ${x.count}.`);
     for (const b of facts.batteries) lines.push(`🔋 Pile faible : ${b.name} (${b.battery} %).`);
     for (const s of facts.silent) lines.push(`📡 ${s.name} n’a rien envoyé depuis ${s.hours} h.`);
+    const infos = a.infos || [];
+    if (infos.length) lines.push(`ℹ️ Infos gardées dans l’appli : ${infos.slice(0, 4).map((x) => (x.count > 1 ? `${x.title} × ${x.count}` : x.title)).join(', ')}.`);
     return `🗓️ Ta semaine à la maison\n${lines.length ? lines.join('\n') : 'Semaine calme, rien à signaler.'}`;
 };
 
@@ -241,7 +251,7 @@ Règles :
 - Français naturel, tutoiement. Première ligne : « 🗓️ Ta semaine à la maison ».
 - Puis 3 à 6 puces courtes (une ligne chacune, un emoji au début), en gardant UNIQUEMENT ce qui sort de l'ordinaire ou mérite une action : écarts nets avec la semaine d'avant, porte restée longtemps ouverte, ouvertures la nuit, pièce trop froide ou trop humide, air très sec, pile faible, capteur muet, beaucoup d'arrêts de la thermopompe.
 - Les « commandes » de la thermopompe sont des ordres envoyés (consigne, mode), pas des démarrages.
-- N'écris aucune puce sur le courrier (📬) : elle est ajoutée après toi.
+- N'écris aucune puce sur le courrier (📬) ni sur les infos gardées dans l'appli (ℹ️) : elles sont ajoutées après toi.
 - Si rien n'est inhabituel, dis en une phrase que la semaine a été calme et donne la température moyenne.
 - Pars des puces du brouillon : tu peux en retirer, les reformuler un peu, ajouter la comparaison avec la semaine d'avant donnée dans les faits. Une puce = un seul fait.
 - Ne relie jamais deux faits entre eux (pas de « mais », « alors que », « car »), ne déduis aucune cause, aucun conseil.
@@ -250,8 +260,9 @@ Règles :
 
 /** Lignes que Groq ne doit ni perdre ni reformuler (il confondait levées et colis) : remises telles quelles. */
 export const keepLocked = (text, draft) => {
-    const locked = draft.split('\n').filter((l) => l.startsWith('📬'));
-    const kept = text.split('\n').map((l) => l.trimEnd()).filter((l) => !l.startsWith('📬'));
+    const isLocked = (l) => l.startsWith('📬') || l.startsWith('ℹ️');
+    const locked = draft.split('\n').filter(isLocked);
+    const kept = text.split('\n').map((l) => l.trimEnd()).filter((l) => !isLocked(l));
     return [...kept, ...locked].join('\n');
 };
 

@@ -294,6 +294,7 @@ const COOLDOWN_H = {
     pressure_drop: 12,
 };
 const lastSent = new Map(); // key -> ts
+const INFO_ONLY = new Set(['pressure_drop']);
 
 // --- Envoi : regroupement, heures calmes, boutons ---
 
@@ -344,13 +345,13 @@ const flush = async () => {
         const f = batch[0];
         const text = await rewrite(f.facts, f.text);
         journal.log({ kind: 'companion', title: text, data: { detector: f.detector, level: f.level } });
-        await notifier.notify({ text, buttons: buttonsFor(f), silent: !alert, builtin: 'companion.findings', detail: text.slice(0, 120) });
+        await notifier.notify({ text, buttons: buttonsFor(f), silent: !alert, level: alert ? 'urgent' : null, builtin: 'companion.findings', detail: text.slice(0, 120) });
         return;
     }
     // Plusieurs constats en même temps : un seul message, sans reformulation
     const text = batch.map((f) => f.text).join('\n\n');
     for (const f of batch) journal.log({ kind: 'companion', title: f.text, data: { detector: f.detector, level: f.level } });
-    await notifier.notify({ text, silent: !alert, builtin: 'companion.findings', detail: `${batch.length} remarques` });
+    await notifier.notify({ text, silent: !alert, level: alert ? 'urgent' : null, builtin: 'companion.findings', detail: `${batch.length} remarques` });
 };
 
 // Épisodes de perte de chaleur : { [key]: { kind, did, low, sent } }. Un seul message par épisode,
@@ -389,6 +390,12 @@ const dispatch = (finding) => {
 
     if (finding.level === 'journal') {
         journal.log({ kind: 'companion', title: finding.text, data: { detector: finding.detector, level: 'journal' } });
+        return;
+    }
+    // Chute de pression : simple info, dans l'appli et le résumé, pas sur Telegram
+    if (INFO_ONLY.has(finding.detector)) {
+        journal.log({ kind: 'companion', title: finding.text, data: { detector: finding.detector, level: 'info' } });
+        notifier.notify({ text: finding.text, level: 'info', builtin: 'companion.findings', detail: finding.text.slice(0, 120) }).catch(() => {});
         return;
     }
     if (finding.level === 'info' && isQuiet()) {

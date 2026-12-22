@@ -188,7 +188,7 @@ export async function motionClip(shot, vision) {
         state.lastMotion = { at, label };
         saveState();
         if (label === 'person') {
-            await notifier.sendMedia({ kind: 'photo', data: shot.jpeg, caption: `🚶 Quelqu’un au salon, ${hm(at)}, alors que la maison est vide.`, builtin: 'camera.motion', detail: 'personne vue' });
+            await notifier.sendMedia({ kind: 'photo', data: shot.jpeg, caption: `🚶 Quelqu’un au salon, ${hm(at)}, alors que la maison est vide.`, level: 'urgent', builtin: 'camera.motion', detail: 'personne vue' });
         }
         const mp4 = await clip;
         if (!mp4) return null;
@@ -229,7 +229,7 @@ async function burst(reason) {
     try {
         if (!(await camera.videoReady())) return;
         const first = await camera.snapshot().catch(() => null);
-        if (first) await notifier.sendMedia({ kind: 'photo', data: first.jpeg, caption: `📷 Salon, ${hm(first.at)} — ${reason}`, builtin: 'camera.alert', detail: reason });
+        if (first) await notifier.sendMedia({ kind: 'photo', data: first.jpeg, caption: `📷 Salon, ${hm(first.at)} — ${reason}`, level: 'urgent', builtin: 'camera.alert', detail: reason });
         await sleep(5_000);
         const second = await camera.snapshot().catch(() => null);
         if (second && second !== first) await notifier.sendMedia({ kind: 'photo', data: second.jpeg, caption: `📷 Salon, 5 s après`, silent: true, builtin: 'camera.alert' });

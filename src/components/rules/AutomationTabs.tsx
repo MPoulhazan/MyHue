@@ -4,7 +4,7 @@ import { Icon } from '../Icon';
 import type { IconName } from '../Icon';
 import './AutomationTabs.css';
 
-export type Channel = 'voice' | 'lamp' | 'telegram';
+export type Channel = 'voice' | 'lamp' | 'telegram' | 'app';
 
 export interface Builtin {
     id: string;
@@ -39,8 +39,8 @@ export interface MineLite {
     lastTriggeredAt: string | null;
 }
 
-const CH_LABEL: Record<Channel, string> = { voice: 'Voix', lamp: 'Lampe', telegram: 'Telegram' };
-const CH_ICON: Record<Channel, IconName> = { voice: 'volume', lamp: 'lights', telegram: 'chat' };
+const CH_LABEL: Record<Channel, string> = { voice: 'Voix', lamp: 'Lampe', telegram: 'Telegram', app: 'Appli seulement' };
+const CH_ICON: Record<Channel, IconName> = { voice: 'volume', lamp: 'lights', telegram: 'chat', app: 'chat' };
 
 const AREA_ICON: Record<string, IconName> = {
     Cuisinière: 'flame', Cooper: 'bowl', Courrier: 'mail', Entrée: 'door', 'À deux': 'heart', Cube: 'dice', Matin: 'sun',
@@ -171,9 +171,9 @@ export function AutomationTabs({ tab, mine, onToggleMine, onRemoveMine, onCounts
             {error && <div className="warn-line">{error}</div>}
             {tab === 'recent' && (
                 <div className="au-filters" aria-label="Filtrer par canal">
-                    {(['all', 'voice', 'lamp', 'telegram'] as Filter[]).map((f) => (
+                    {(['all', 'voice', 'lamp', 'telegram', 'app'] as Filter[]).map((f) => (
                         <button key={f} type="button" className="au-chip" aria-pressed={filter === f} onClick={() => setFilter(f)}>
-                            {f === 'all' ? 'Tout' : <><Icon name={CH_ICON[f]} size={16} strokeWidth={2.2} /> {f === 'voice' ? 'Avec voix' : f === 'lamp' ? 'Lampes' : 'Telegram'}</>}
+                            {f === 'all' ? 'Tout' : <><Icon name={CH_ICON[f]} size={16} strokeWidth={2.2} /> {f === 'voice' ? 'Avec voix' : f === 'lamp' ? 'Lampes' : f === 'telegram' ? 'Telegram' : 'Infos'}</>}
                         </button>
                     ))}
                 </div>

@@ -138,6 +138,7 @@ const tell = async (cars, note = '', quiet = false) => {
             { label: '🔎 Continuer', run: async () => 'Je continue de chercher.' },
         ],
         builtin: 'communauto.found',
+        level: 'todo',
         detail: `${carLabel(first)}, ${whereLabel(first)}`,
     }).catch((err) => console.warn('[Communauto] Telegram :', err.message));
     journal.log({ kind: 'system', title: `Communauto trouvée : ${carLabel(first)}, ${whereLabel(first)}`, data: { cars: cars.map((c) => c.id) } });
@@ -340,7 +341,7 @@ const watchTablet = async () => {
     tablet.online = online;
     if (online) {
         if (tablet.alerted) {
-            await notifier.notify({ text: '✅ La tablette murale répond de nouveau : le blocage Communauto refonctionne.', silent: true, builtin: 'communauto.tablet' }).catch(() => {});
+            await notifier.notify({ text: '✅ La tablette murale répond de nouveau : le blocage Communauto refonctionne.', level: 'info', builtin: 'communauto.tablet', detail: 'Tablette de nouveau joignable' }).catch(() => {});
             journal.log({ kind: 'system', title: 'Tablette murale de nouveau joignable (ADB)' });
         }
         Object.assign(tablet, { offlineSince: null, alerted: false });

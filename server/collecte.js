@@ -141,6 +141,14 @@ const syncLamp = async (t = tonight()) => {
 
 // --- Rappels ---
 
+// Deux messages au plus le même soir : le rappel, puis un seul relais (en sortant ou « pas encore sorti »)
+const MAX_MSGS_PER_NIGHT = 2;
+const canTell = (t) => (t.night.msgs || 0) < MAX_MSGS_PER_NIGHT;
+const told = (t) => {
+    t.night.msgs = (t.night.msgs || 0) + 1;
+    save();
+};
+
 const doneButton = (t) => ({ label: '✅ C’est sorti', run: async () => (await markDone('Telegram'), `Noté, ${t.bin.label.toLowerCase()} sortie.`) });
 
 const tick = async () => {
@@ -148,12 +156,15 @@ const tick = async () => {
     if (t && pending(t)) {
         if (!t.night.sent) {
             t.night.sent = Date.now();
-            save();
-            await notifier.notify({ text: reminderText(t.bin), silent: true, buttons: [doneButton(t)], builtin: 'collecte.bins', detail: t.bin.label }).catch(() => {});
+            told(t);
+            await notifier.notify({ text: reminderText(t.bin), level: 'todo', buttons: [doneButton(t)], builtin: 'collecte.bins', detail: t.bin.label }).catch(() => {});
         } else if (!t.night.late && t.minutes >= toMin(config.lateAt)) {
             t.night.late = Date.now();
             save();
-            await notifier.notify({ text: lateText(t.bin), buttons: [doneButton(t)], builtin: 'collecte.bins', detail: `${t.bin.label}, pas encore sorti` }).catch(() => {});
+            if (canTell(t)) {
+                told(t);
+                await notifier.notify({ text: lateText(t.bin), level: 'todo', buttons: [doneButton(t)], builtin: 'collecte.bins', detail: `${t.bin.label}, pas encore sorti` }).catch(() => {});
+            }
         }
     }
     await syncLamp(t);
@@ -182,11 +193,12 @@ export const markDone = async (source = 'bouton') => {
 const onDoor = async () => {
     const t = tonight();
     if (!pending(t) || !config.askOnDoor || Date.now() - (t.night.askedAt || 0) < ASK_AGAIN_MS) return;
+    if (!canTell(t)) return;
     t.night.askedAt = Date.now();
-    save();
+    told(t);
     await notifier.notify({
         text: doorText(t.bin),
-        silent: true,
+        level: 'todo',
         builtin: 'collecte.bins',
         detail: `${t.bin.label}, en sortant`,
         buttons: [doneButton(t), { label: 'Pas encore', run: async () => 'D’accord, je garde le rappel.' }],

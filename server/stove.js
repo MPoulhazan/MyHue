@@ -206,7 +206,7 @@ const analyse = async () => {
         else config.alerts.lastLongAlertAt = now;
         const text = alertText(kind, { since: state.since, stove: last.stove, now, tz: TZ });
         journal.log({ kind: 'stove', title: text, data: { alert: kind } });
-        await notifier.notify({ text, buttons: buttons(), silent: false, builtin: 'stove.alert' }).catch(() => {});
+        await notifier.notify({ text, buttons: buttons(), level: 'urgent', builtin: 'stove.alert' }).catch(() => {});
     }
     // Plus personne et la lumière de cuisson encore là : on la rend
     if (away && config.lamp && !state.on) await lightsBack();

@@ -102,3 +102,16 @@ test('activityStats : alertes regroupées par automatisme', () => {
     ], from, to, { x: 'Porte terrasse oubliée' });
     assert.deepEqual(a.automations, [{ title: 'Porte terrasse oubliée', count: 2 }]);
 });
+
+test('activityStats : les infos « appli seulement » sont comptées à part et rappelées', () => {
+    const a = activityStats([
+        { kind: 'automation', ts: from + H, title: 'Zigbee (appli seulement) : De retour', data: { builtin: 'health.zigbee', channel: 'app' } },
+        { kind: 'automation', ts: from + 2 * H, title: 'Zigbee (appli seulement) : De retour', data: { builtin: 'health.zigbee', channel: 'app' } },
+        { kind: 'automation', ts: from + 3 * H, title: 'Porte balcon oubliée', data: {} },
+    ], from, to);
+    assert.deepEqual(a.infos, [{ title: 'Zigbee', count: 2 }]);
+    assert.deepEqual(a.automations, [{ title: 'Porte balcon oubliée', count: 1 }]);
+    const d = draftText({ sensors: [], doors: [], activity: a, batteries: [], silent: [] });
+    assert.ok(d.includes('ℹ️ Infos gardées dans l’appli : Zigbee × 2.'));
+    assert.ok(keepLocked('🗓️ Ta semaine à la maison\n🌡️ ok', d).includes('ℹ️ Infos'));
+});

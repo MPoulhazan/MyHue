@@ -26,17 +26,17 @@ const save = () => {
     }
 };
 
-/** @param {string} id  @param {'voice'|'lamp'|'telegram'} channel */
+/** @param {string} id  @param {'voice'|'lamp'|'telegram'|'app'} channel */
 export const allows = (id, channel) => allowsIn(state, id, channel);
 export const quietWithMusic = (id) => quietIn(state, id);
 export const nameOf = (id) => byId.get(id)?.name || id;
 
 const lastRun = new Map(); // id → { run, at }
-const LABEL = { voice: 'voix', lamp: 'lampe', telegram: 'Telegram' };
+const LABEL = { voice: 'voix', lamp: 'lampe', telegram: 'Telegram', app: 'appli seulement' };
 
 /**
  * Note qu'un canal a tourné. Les canaux d'un même passage partagent un « run ».
- * @param {string} id @param {'voice'|'lamp'|'telegram'} channel @param {string} [detail]
+ * @param {string} id @param {'voice'|'lamp'|'telegram'|'app'} channel @param {string} [detail]
  * @param {{ music?: 'cut'|'resumed' }} [extra]
  */
 export const ran = (id, channel, detail = '', extra = {}) => {
