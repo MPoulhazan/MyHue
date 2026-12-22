@@ -28,6 +28,7 @@ const NO_ROOM = 'Sans pièce';
 const reading = (s: Sensor) => {
     const p = s.props;
     if (s.type === 'door') return p.isOpen == null ? '…' : p.isOpen ? 'ouverte' : 'fermée';
+    if (p.isOpen != null) return p.isOpen ? 'ouverte' : 'fermée'; // contact rangé en « Autre » (machine à laver…)
     if (p.temperature != null) return `${fmt(p.temperature)}°${p.humidity != null ? ` · ${fmt(p.humidity, 0)} %` : ''}`;
     if (s.type === 'water_leak') return p.leak == null ? '…' : p.leak ? 'FUITE !' : 'au sec';
     if (s.type === 'smoke') return p.smoke == null ? '…' : p.smoke ? 'FUMÉE !' : 'pas de fumée';
@@ -135,7 +136,7 @@ export function Sensors() {
 
             <AnimatePresence>
                 {adding && <AddSensorSheet key="add" rooms={home.rooms} onClose={() => { setAdding(false); loadWaiting(); }} />}
-                {editing && <SensorSheet key="edit" sensor={editing} rooms={home.rooms} onClose={() => setEditing(null)} />}
+                {editing && <SensorSheet key="edit" sensor={home.sensors.find((s) => s.did === editing.did) ?? editing} rooms={home.rooms} onClose={() => setEditing(null)} />}
             </AnimatePresence>
         </div>
     );
@@ -217,6 +218,8 @@ function SensorSheet({ sensor, rooms, onClose }: { sensor: Sensor; rooms: string
                     </label>
                 )}
 
+                <LiveFeed did={sensor.did} />
+
                 {!NOT_PAUSABLE.has(sensor.type) && <PauseBox sensor={sensor} onDone={onClose} />}
 
                 <div className="card-foot">
@@ -233,6 +236,75 @@ function SensorSheet({ sensor, rooms, onClose }: { sensor: Sensor; rooms: string
                 </div>
             </motion.div>
         </div>
+    );
+}
+
+type LiveEvent = { ts: number; msg: Record<string, unknown> };
+
+const ACTIONS: Record<string, string> = {
+    single: 'appui', double: 'double appui', triple: 'triple appui', hold: 'appui long', release: 'relâché', long: 'appui long',
+    left: 'gauche', right: 'droite', both: 'les deux',
+};
+const actionWords = (a: string) => a.split('_').map((w) => ACTIONS[w] ?? w).join(' ');
+
+/** Un message zigbee2mqtt en mots : ce qui compte d'abord, le signal à la fin. */
+const describe = (m: Record<string, unknown>) => {
+    const parts: string[] = [];
+    if (typeof m.action === 'string' && m.action) parts.push(`touche : ${actionWords(m.action)}`);
+    if (typeof m.contact === 'boolean') parts.push(m.contact ? 'fermée' : 'ouverte');
+    if (m.occupancy === true) parts.push('mouvement');
+    if (m.water_leak === true) parts.push('FUITE');
+    if (m.smoke === true) parts.push('FUMÉE');
+    if (typeof m.vibration === 'boolean' && m.vibration) parts.push('vibration');
+    if (typeof m.temperature === 'number') parts.push(`${fmt(m.temperature)}°`);
+    if (typeof m.humidity === 'number') parts.push(`${fmt(m.humidity, 0)} %`);
+    if (!parts.length) parts.push('nouvelles du capteur');
+    if (typeof m.linkquality === 'number') parts.push(`signal ${m.linkquality}`);
+    return parts.join(' · ');
+};
+
+const ago = (ts: number, now: number) => {
+    const s = Math.max(0, Math.round((now - ts) / 1000));
+    if (s < 60) return `il y a ${s} s`;
+    if (s < 3600) return `il y a ${Math.floor(s / 60)} min`;
+    return hhmm(new Date(ts));
+};
+
+/** Les derniers messages du capteur, rafraîchis chaque seconde tant que la fiche est ouverte. */
+function LiveFeed({ did }: { did: string }) {
+    const [events, setEvents] = useState<LiveEvent[]>([]);
+    const [now, setNow] = useState(0); // horloge du Pi au dernier relevé
+
+    useEffect(() => {
+        let alive = true;
+        let since = 0;
+        const load = () =>
+            axios.get(`/api/zigbee/live/${encodeURIComponent(did)}`, { params: { since } }).then(({ data }) => {
+                if (!alive) return;
+                setNow(data.now);
+                const fresh: LiveEvent[] = data.events || [];
+                if (fresh.length) {
+                    since = fresh[fresh.length - 1].ts;
+                    setEvents((prev) => [...prev, ...fresh].slice(-15));
+                }
+            }).catch(() => {});
+        load();
+        const id = setInterval(load, 1000);
+        return () => { alive = false; clearInterval(id); };
+    }, [did]);
+
+    const list = [...events].reverse();
+    return (
+        <section className="live-feed" aria-label="En direct">
+            <div className="live-head"><span className="live-dot" aria-hidden />En direct</div>
+            {list.length
+                ? <ul>{list.map((e, i) => (
+                    <li key={e.ts + ':' + i} className={i === 0 && now - e.ts < 5000 ? 'fresh' : ''}>
+                        <span>{describe(e.msg)}</span><span className="muted">{ago(e.ts, now)}</span>
+                    </li>
+                ))}</ul>
+                : <p className="muted">Rien reçu depuis le dernier redémarrage. Ouvre, ferme ou appuie : ça s’affiche ici tout de suite.</p>}
+        </section>
     );
 }
 

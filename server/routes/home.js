@@ -1260,6 +1260,11 @@ const unregisteredDevices = () => {
         }));
 };
 
+// Fiche capteur « En direct » : messages reçus depuis ?since (ms)
+router.get('/api/zigbee/live/:ieee', (req, res) => {
+    res.json({ now: Date.now(), events: zigbeeService.getRecent(decodeURIComponent(req.params.ieee), Number(req.query.since) || 0) });
+});
+
 router.get('/api/zigbee/devices', (_req, res) => {
     res.json(zigbeeService.getDevices());
 });

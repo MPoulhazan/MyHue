@@ -156,6 +156,7 @@ function subscribeToZ2m() {
                     const prev = devices[name].state;
                     devices[name].state = { ...prev, ...msg };
                     devices[name].lastSeen = Date.now();
+                    remember(devices[name].ieeeAddr || name, msg);
                     emitter.emit('update', name);
 
                     // Geste d'un bouton ou du cube : émis à chaque fois, même répété (deux secousses)
@@ -244,6 +245,22 @@ export async function stop() {
 }
 
 // ── API publique ──────────────────────────────────────────────────────────────
+
+// Derniers messages bruts par appareil (fiche « En direct » d'un capteur)
+const recent = new Map();
+const RECENT_MAX = 30;
+function remember(key, msg) {
+    const list = recent.get(key) || [];
+    list.push({ ts: Date.now(), msg });
+    if (list.length > RECENT_MAX) list.shift();
+    recent.set(key, list);
+}
+/** Messages reçus d'un appareil (IEEE ou nom), les plus récents en dernier, après `since` (ms). */
+export function getRecent(ieeeOrName, since = 0) {
+    const d = devices[ieeeOrName] || Object.values(devices).find((x) => x.ieeeAddr === ieeeOrName);
+    const list = recent.get(d?.ieeeAddr || ieeeOrName) || [];
+    return list.filter((e) => e.ts > since);
+}
 
 export function getDevices() {
     return Object.values(devices);
