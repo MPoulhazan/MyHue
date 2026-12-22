@@ -148,7 +148,7 @@ export const setMode = async (mode, by = 'écran', { auto = false, silent = true
     const warn = paused.length ? ` ⚠️ En pause, non surveillé : ${paused.map((p) => p.name).join(', ')}.` : '';
     const text = mode ? `🛡️ ${LABEL[mode]} activé (${by}).${warn}` : `🏠 ${LABEL[before]} désactivé (${by}).`;
     journal.log({ kind: 'system', title: text, data: { mode, by } });
-    notifier.notify({ text, silent }).catch(() => {});
+    notifier.notify({ text, silent, source: 'Mode garde' }).catch(() => {});
     if (mode === 'vacation') tick();
     return getView();
 };

@@ -6,10 +6,12 @@
 import 'dotenv/config';
 import axios from 'axios';
 import { randomBytes } from 'crypto';
+import { readFileSync, writeFileSync, existsSync } from 'fs';
+import { dataFile } from './dataDir.js';
 
 import * as builtins from './builtins.js';
 import * as journal from './journal.js';
-import { parsePeople, recipientsFor, deliveryFor } from './notifierLogic.js';
+import { parsePeople, recipientsFor, deliveryFor, addCount, volumeOver, weekDays } from './notifierLogic.js';
 
 const TZ = process.env.TZ || 'America/Toronto';
 const localMinutes = () => {
@@ -22,6 +24,26 @@ const localMinutes = () => {
  * 'info' (pas de Telegram : trace dans l'appli et le résumé). Renvoie { send, silent }.
  * Une info est notée ici ; l'appelant n'envoie rien.
  */
+// --- Volume : chaque message vraiment parti est compté par jour et par type (résumé du dimanche) ---
+
+const STATS_FILE = dataFile('telegram-stats.json');
+let stats = {};
+try {
+    if (existsSync(STATS_FILE)) stats = JSON.parse(readFileSync(STATS_FILE, 'utf8')) || {};
+} catch { /* fichier abîmé : on recompte */ }
+const today = () => new Date().toLocaleDateString('en-CA', { timeZone: TZ });
+const count = (builtin, source) => {
+    stats = addCount(stats, today(), builtin ? builtins.nameOf(builtin) : source || 'Autres');
+    try {
+        writeFileSync(STATS_FILE, JSON.stringify(stats), 'utf8');
+    } catch (err) {
+        console.error('❌ Compteur Telegram non sauvegardé:', err.message);
+    }
+};
+
+/** Messages envoyés sur les 7 derniers jours (et la semaine d'avant), type le plus bavard. */
+export const weeklyVolume = (day = today()) => ({ ...volumeOver(stats, weekDays(day)), prevTotal: volumeOver(stats, weekDays(day, 1)).total });
+
 const deliver = ({ level, silent, builtin, detail, text }) => {
     const d = deliveryFor(level, localMinutes(), silent);
     if (!d.send) {
@@ -91,8 +113,9 @@ const chatsFor = async (to) => {
  * @param {boolean} [n.silent]  sans son ni vibration (information, pas une alerte)
  * @param {'all'|string|string[]} [n.to]  destinataire : tout le monde (défaut) ou une ou plusieurs personnes
  * @param {'urgent'|'todo'|'info'} [n.level]  voir deliver()
+ * @param {string} [n.source]  type compté dans le volume quand ce n'est pas un automatisme intégré
  */
-export const notify = async ({ text, buttons = [], silent = false, builtin = null, detail = '', to = 'all', level = null }) => {
+export const notify = async ({ text, buttons = [], silent = false, builtin = null, detail = '', to = 'all', level = null, source = null }) => {
     // Automatisme intégré : son canal Telegram peut être coupé depuis l'appli
     if (builtin && !builtins.allows(builtin, 'telegram')) return false;
     const d = deliver({ level, silent, builtin, detail, text });
@@ -127,6 +150,7 @@ export const notify = async ({ text, buttons = [], silent = false, builtin = nul
             console.error(`❌ Telegram vers ${chat_id}:`, err.response?.data?.description || err.message);
         }
     }
+    if (sent) count(builtin, source);
     if (sent && builtin) builtins.ran(builtin, 'telegram', detail);
     return sent;
 };
@@ -138,7 +162,7 @@ export const notify = async ({ text, buttons = [], silent = false, builtin = nul
  * @param {Buffer} m.data
  * @param {string} [m.caption]
  */
-export const sendMedia = async ({ kind, data, caption = '', silent = false, builtin = null, detail = '', to = 'all', level = null }) => {
+export const sendMedia = async ({ kind, data, caption = '', silent = false, builtin = null, detail = '', to = 'all', level = null, source = null }) => {
     if (builtin && !builtins.allows(builtin, 'telegram')) return false;
     if (!isConfigured() || !data?.length) return false;
     const d = deliver({ level, silent, builtin, detail, text: caption });
@@ -163,6 +187,7 @@ export const sendMedia = async ({ kind, data, caption = '', silent = false, buil
             console.error(`❌ Telegram (${kind}) vers ${chat_id}:`, err.message);
         }
     }
+    if (sent) count(builtin, source);
     if (sent && builtin) builtins.ran(builtin, 'telegram', detail);
     return sent;
 };

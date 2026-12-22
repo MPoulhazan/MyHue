@@ -659,7 +659,7 @@ export const acknowledgeAlarm = async (did) => {
         message = await acknowledge(a, vars, 'réglée depuis la tablette');
     }
     if (!message) await alarm.clear(did);
-    await notifier.notify({ text: `🏠 Alarme « ${vars.sensor} » levée depuis la tablette : lumières remises comme avant.` }).catch(() => {});
+    await notifier.notify({ text: `🏠 Alarme « ${vars.sensor} » levée depuis la tablette : lumières remises comme avant.`, source: 'Alarme' }).catch(() => {});
     return { ok: true };
 };
 
@@ -732,6 +732,7 @@ const runActions = async (a, actions, vars) => {
                         text,
                         // Fumée, fuite, ouverture la nuit… : urgent ; le reste (porte terrasse, piles…) : à faire
                         level: action.level === 'alert' ? 'urgent' : 'todo',
+                        source: a.name,
                         buttons: (action.buttons || []).map((b) => BUTTONS[b]?.(a, vars)).filter(Boolean),
                     });
                     break;

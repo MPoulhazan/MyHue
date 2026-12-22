@@ -155,6 +155,14 @@ export const mailStats = (events, from, to) => {
     };
 };
 
+/** « 📨 23 messages Telegram cette semaine (41 la semaine d’avant), le plus bavard : Cooper (8). » */
+export const volumeLine = (v) => {
+    if (!v?.total) return null;
+    const prev = v.prevTotal ? ` (${v.prevTotal} la semaine d’avant)` : '';
+    const top = v.top ? `, le plus bavard : ${v.top.type} (${v.top.count})` : '';
+    return `📨 ${v.total} message${v.total > 1 ? 's' : ''} Telegram cette semaine${prev}${top}.`;
+};
+
 /** Brouillon déterministe : la base du message, et le texte envoyé si Groq ne répond pas. */
 export const draftText = (facts) => {
     const lines = [];
@@ -190,6 +198,8 @@ export const draftText = (facts) => {
     for (const s of facts.silent) lines.push(`📡 ${s.name} n’a rien envoyé depuis ${s.hours} h.`);
     const infos = a.infos || [];
     if (infos.length) lines.push(`ℹ️ Infos gardées dans l’appli : ${infos.slice(0, 4).map((x) => (x.count > 1 ? `${x.title} × ${x.count}` : x.title)).join(', ')}.`);
+    const line = volumeLine(facts.telegram);
+    if (line) lines.push(line);
     return `🗓️ Ta semaine à la maison\n${lines.length ? lines.join('\n') : 'Semaine calme, rien à signaler.'}`;
 };
 
@@ -238,6 +248,7 @@ export const collectFacts = async (now = Date.now()) => {
         mail: mailStats(mailEvents, from, now),
         mailPrev: mailStats(mailEvents, prevFrom, from),
         batteries: sensors.filter((s) => s.props.battery != null && s.props.battery < 25).map((s) => ({ name: s.name, battery: s.props.battery })),
+        telegram: notifier.weeklyVolume(),
         silent: sensors
             .filter((s) => s.lastUpdated && now - Date.parse(s.lastUpdated) > 12 * 3600_000)
             .map((s) => ({ name: s.name, hours: Math.round((now - Date.parse(s.lastUpdated)) / 3600_000) })),
@@ -251,7 +262,7 @@ Règles :
 - Français naturel, tutoiement. Première ligne : « 🗓️ Ta semaine à la maison ».
 - Puis 3 à 6 puces courtes (une ligne chacune, un emoji au début), en gardant UNIQUEMENT ce qui sort de l'ordinaire ou mérite une action : écarts nets avec la semaine d'avant, porte restée longtemps ouverte, ouvertures la nuit, pièce trop froide ou trop humide, air très sec, pile faible, capteur muet, beaucoup d'arrêts de la thermopompe.
 - Les « commandes » de la thermopompe sont des ordres envoyés (consigne, mode), pas des démarrages.
-- N'écris aucune puce sur le courrier (📬) ni sur les infos gardées dans l'appli (ℹ️) : elles sont ajoutées après toi.
+- N'écris aucune puce sur le courrier (📬), les infos gardées dans l'appli (ℹ️) ni le nombre de messages (📨) : elles sont ajoutées après toi.
 - Si rien n'est inhabituel, dis en une phrase que la semaine a été calme et donne la température moyenne.
 - Pars des puces du brouillon : tu peux en retirer, les reformuler un peu, ajouter la comparaison avec la semaine d'avant donnée dans les faits. Une puce = un seul fait.
 - Ne relie jamais deux faits entre eux (pas de « mais », « alors que », « car »), ne déduis aucune cause, aucun conseil.
@@ -260,7 +271,7 @@ Règles :
 
 /** Lignes que Groq ne doit ni perdre ni reformuler (il confondait levées et colis) : remises telles quelles. */
 export const keepLocked = (text, draft) => {
-    const isLocked = (l) => l.startsWith('📬') || l.startsWith('ℹ️');
+    const isLocked = (l) => l.startsWith('📬') || l.startsWith('ℹ️') || l.startsWith('📨');
     const locked = draft.split('\n').filter(isLocked);
     const kept = text.split('\n').map((l) => l.trimEnd()).filter((l) => !isLocked(l));
     return [...kept, ...locked].join('\n');
@@ -300,7 +311,7 @@ export const preview = async () => {
 
 export const send = async (source = 'interface') => {
     const { text, by } = await preview();
-    const sent = await notifier.notify({ text, silent: true });
+    const sent = await notifier.notify({ text, silent: true, source: 'Résumé de la semaine' });
     if (!sent) throw new Error('Telegram non configuré');
     journal.log({ kind: 'system', title: 'Résumé de la semaine envoyé sur Telegram', data: { source, by } });
     return { text, by };

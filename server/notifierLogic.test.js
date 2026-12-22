@@ -67,3 +67,28 @@ test('silenceAlreadyTold : un message par silence', () => {
     assert.equal(silenceAlreadyTold(start, start + 3600_000), true); // même silence relu 1 h plus tard
     assert.equal(silenceAlreadyTold(start, start + 5 * 24 * 3600_000), false); // nouveau silence
 });
+
+import { addCount, volumeOver, weekDays, KEEP_DAYS } from './notifierLogic.js';
+
+test('addCount : compte par jour et par type, garde 21 jours', () => {
+    let s = {};
+    s = addCount(s, '2026-12-20', 'Cooper');
+    s = addCount(s, '2026-12-20', 'Cooper');
+    s = addCount(s, '2026-12-21', 'Poubelles');
+    assert.deepEqual(s, { '2026-12-20': { Cooper: 2 }, '2026-12-21': { Poubelles: 1 } });
+    for (let i = 1; i <= 30; i++) s = addCount(s, `2027-01-${String(i).padStart(2, '0')}`, 'x');
+    assert.equal(Object.keys(s).length, KEEP_DAYS);
+    assert.equal(Object.keys(s)[0], '2027-01-10');
+});
+
+test('weekDays : 7 jours finissant au jour donné, et la semaine d’avant', () => {
+    assert.deepEqual(weekDays('2026-12-27'), ['2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24', '2026-12-25', '2026-12-26', '2026-12-27']);
+    assert.equal(weekDays('2026-12-27', 1)[6], '2026-12-20');
+    assert.equal(weekDays('2027-01-02')[0], '2026-12-27');
+});
+
+test('volumeOver : total et type le plus bavard', () => {
+    const s = { '2026-12-21': { Cooper: 2, Poubelles: 1 }, '2026-12-22': { Poubelles: 3 }, '2026-12-10': { Vieux: 9 } };
+    assert.deepEqual(volumeOver(s, weekDays('2026-12-27')), { total: 6, top: { type: 'Poubelles', count: 4 } });
+    assert.deepEqual(volumeOver({}, weekDays('2026-12-27')), { total: 0, top: null });
+});

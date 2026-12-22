@@ -1,7 +1,7 @@
 // node --test server/
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { doorStats, activityStats, measureStats, mailStats, draftText, fmtDuration, keepLocked } from './weeklyDigest.js';
+import { doorStats, activityStats, measureStats, mailStats, draftText, fmtDuration, keepLocked, volumeLine } from './weeklyDigest.js';
 
 const H = 3600_000;
 const from = 1000 * H;
@@ -114,4 +114,14 @@ test('activityStats : les infos « appli seulement » sont comptées à part et 
     const d = draftText({ sensors: [], doors: [], activity: a, batteries: [], silent: [] });
     assert.ok(d.includes('ℹ️ Infos gardées dans l’appli : Zigbee × 2.'));
     assert.ok(keepLocked('🗓️ Ta semaine à la maison\n🌡️ ok', d).includes('ℹ️ Infos'));
+});
+
+test('volumeLine : total, semaine d’avant et type le plus bavard, verrouillé dans le texte', () => {
+    assert.equal(volumeLine({ total: 0, top: null, prevTotal: 0 }), null);
+    assert.equal(volumeLine({ total: 1, top: { type: 'Cooper', count: 1 }, prevTotal: 0 }), '📨 1 message Telegram cette semaine, le plus bavard : Cooper (1).');
+    const v = { total: 23, top: { type: 'Soir de collecte', count: 8 }, prevTotal: 41 };
+    assert.equal(volumeLine(v), '📨 23 messages Telegram cette semaine (41 la semaine d’avant), le plus bavard : Soir de collecte (8).');
+    const d = draftText({ sensors: [], doors: [], activity: { heatingCommands: 0, heatingOffs: 0, flexPeaks: 0, automations: [] }, batteries: [], silent: [], telegram: v });
+    assert.ok(d.includes('📨 23 messages'));
+    assert.ok(keepLocked('🗓️ Ta semaine à la maison', d).includes('📨 23 messages'));
 });

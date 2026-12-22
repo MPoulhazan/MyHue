@@ -65,3 +65,33 @@ export const deliveryFor = (level, minutes, silent = false) => {
  */
 export const silenceAlreadyTold = (toldStart, silenceStart, toleranceMs = 3 * 3600_000) =>
     toldStart != null && Math.abs(toldStart - silenceStart) < toleranceMs;
+
+// --- Volume : messages réellement envoyés, par jour et par type ---
+// stats = { 'AAAA-MM-JJ': { [type]: nombre } }, gardé 21 jours
+
+export const KEEP_DAYS = 21;
+
+/** Ajoute un message envoyé ; renvoie un nouvel objet, sans les jours trop vieux. */
+export const addCount = (stats, day, type) => {
+    const next = { ...stats, [day]: { ...(stats[day] || {}), [type]: ((stats[day] || {})[type] || 0) + 1 } };
+    const keep = Object.keys(next).sort().slice(-KEEP_DAYS);
+    return Object.fromEntries(keep.map((d) => [d, next[d]]));
+};
+
+/**
+ * Total et type le plus bavard sur une liste de jours.
+ * @returns {{ total: number, top: { type: string, count: number } | null }}
+ */
+export const volumeOver = (stats, days) => {
+    const byType = {};
+    for (const d of days) for (const [type, n] of Object.entries(stats[d] || {})) byType[type] = (byType[type] || 0) + n;
+    const total = Object.values(byType).reduce((s, n) => s + n, 0);
+    const [type, count] = Object.entries(byType).sort((a, b) => b[1] - a[1])[0] || [];
+    return { total, top: type ? { type, count } : null };
+};
+
+/** Les 7 jours qui finissent à `day` (AAAA-MM-JJ), du plus ancien au plus récent. */
+export const weekDays = (day, offsetWeeks = 0) => {
+    const end = Date.parse(`${day}T12:00:00Z`) - offsetWeeks * 7 * 86400_000;
+    return Array.from({ length: 7 }, (_, i) => new Date(end - (6 - i) * 86400_000).toISOString().slice(0, 10));
+};
