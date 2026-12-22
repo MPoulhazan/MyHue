@@ -16,6 +16,7 @@ import * as briefing from './briefing.js';
 import * as skyAlerts from './skyAlerts.js';
 import * as lightSignals from './lightSignals.js';
 import * as entranceLight from './entranceLight.js';
+import * as wallSwitch from './wallSwitch.js';
 import * as guard from './guard.js';
 import * as away from './away.js';
 import * as noel from './noel.js';
@@ -128,6 +129,7 @@ app.listen(PORT, () => {
     outdoor.start();
     mailbox.start();
     cube.start();
+    wallSwitch.start();
     fireplace.start();
     cinema.start();
     camera.start();

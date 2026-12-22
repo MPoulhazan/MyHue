@@ -381,6 +381,36 @@ export const noteHueCommand = (path, body) => {
     setManual(body.on !== false);
 };
 
+/**
+ * Interrupteur mural sans fil (buanderie) : allumée → éteinte ; éteinte → blanc du moment,
+ * gardée allumée jusqu'au prochain appui (comme un allumage à la main depuis MyHue).
+ */
+export const toggleByHand = (source = 'interrupteur') => {
+    const run = () =>
+        withBulb(async (b) => {
+            const { data } = await hueClient.get(`/lights/${b.id}`);
+            const on = Boolean(data.state?.on) && data.state.reachable !== false;
+            clearTimeout(offTimer);
+            owned = null;
+            offAt = null;
+            if (on) {
+                await put({ on: false, transitiontime: 4 });
+                seenOn = false;
+                setManual(false);
+                journal.log({ kind: 'system', title: `Lampe de la buanderie éteinte (${source})` });
+                return false;
+            }
+            circadian.markManual([b.id]);
+            await put(whiteState(sceneFor(Date.now()), b.ct));
+            seenOn = true;
+            setManual(true);
+            journal.log({ kind: 'system', title: `Lampe de la buanderie allumée (${source})` });
+            return true;
+        });
+    busy = busy.then(run, run);
+    return busy;
+};
+
 // --- Déclencheurs ---
 
 const entranceMotion = (ieee) => {
