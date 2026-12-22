@@ -17,6 +17,7 @@ import { bus } from './events.js';
 import { rewrite } from './llm.js';
 import { getSensorHistory, getOutdoorWeather } from './sensors.js';
 import { roleOf, indoorClimate } from './sensorRoles.js';
+import { DROP_WINDOW_MIN, dropLevel, coldLevel, episodeOver, episodeStep } from './companionLogic.js';
 
 const FILE = dataFile('companion.json');
 const TZ = process.env.TZ || 'America/Toronto';
@@ -122,32 +123,37 @@ const openDoors = (sensors) =>
 // --- Détecteurs : (ctx) => constats [{ key, detector, level, text, facts, buttons? }] ---
 
 const DETECTORS = {
-    // Chute rapide de température : porte ouverte (cause connue) ou inexpliquée
+    // Vraie chute : la pièce perd au moins 1,5 ° en 1 h alors que la thermopompe chauffe, sans porte ouverte.
+    // Porte ouverte ou chauffage arrêté : simple trace. La nuit : rien au-dessus de 16 °. Un message par épisode.
     temp_drop(ctx) {
         const out = [];
+        const heatingOn = Boolean(ctx.heating.power && ctx.heating.mode === 'heat');
         for (const s of ctx.climate) {
             const now = s.props.temperature;
-            const peak = extremeSince(s.did, 'temperature', 30 * 60_000, Math.max);
+            const peak = extremeSince(s.did, 'temperature', DROP_WINDOW_MIN * 60_000, Math.max);
             if (now == null || peak == null) continue;
             const drop = peak - now;
-            if (drop < 1.5 * factor('temp_drop')) continue;
             const doors = ctx.openDoors;
-            const cause = doors.length ? `${doors.map((d) => d.name).join(', ')} ouverte` : null;
+            const cause = doors.length ? `${doors.map((d) => d.name).join(', ')} ouverte` : !heatingOn ? 'chauffage arrêté' : null;
+            const level = dropLevel({ drop, temp: now, heatingOn, doorOpen: doors.length > 0, quiet: ctx.quiet, factor: factor('temp_drop') });
+            if (!level) continue;
             out.push({
                 key: `temp_drop:${s.did}`,
                 detector: 'temp_drop',
-                // Porte ouverte et clim déjà gérée par l'automatisme : simple trace
-                level: cause ? 'journal' : 'alert',
-                text: cause
-                    ? `${s.name} : −${fmt(drop)}° en 30 min (${cause}).`
-                    : `🥶 ${s.name} a perdu ${fmt(drop)}° en 30 min (${fmt(now)}° maintenant) sans porte ouverte. Fenêtre ouverte ailleurs ou souci de chauffage ?`,
-                facts: { piece: s.name, baisse: round1(drop), temperature: round1(now), minutes: 30, porte_ouverte: cause, exterieur: ctx.outdoor?.temperature ?? null },
+                episode: { kind: 'drop', did: s.did, temp: now },
+                level,
+                text: level === 'journal'
+                    ? `${s.name} : −${fmt(drop)}° en 1 h (${cause || 'la nuit'}), ${fmt(now)}° maintenant.`
+                    : `🥶 ${s.name} a perdu ${fmt(drop)}° en 1 h (${fmt(now)}° maintenant) alors que la thermopompe chauffe, sans porte ouverte. Fenêtre ouverte ailleurs, ou thermopompe arrêtée ?`,
+                facts: { piece: s.name, baisse: round1(drop), temperature: round1(now), minutes: DROP_WINDOW_MIN, consigne: ctx.heating.temperature, porte_ouverte: cause, exterieur: ctx.outdoor?.temperature ?? null },
+                buttons: level === 'alert' ? ['mark_off', 'resend'] : [],
             });
         }
         return out;
     },
 
-    // La clim tourne mais la température ne suit pas : commande IR perdue ou panne
+    // La clim tourne mais la pièce reste sous la consigne. Par grand froid, avec la thermopompe seule,
+    // c'est normal : plus de message, simple trace (les vraies chutes passent par temp_drop et le froid).
     heating_ineffective(ctx) {
         const h = ctx.heating;
         if (!h.power || !h.lastUpdated || !['heat', 'cool'].includes(h.mode)) return [];
@@ -167,12 +173,12 @@ const DETECTORS = {
             out.push({
                 key: `heating_ineffective:${s.did}`,
                 detector: 'heating_ineffective',
-                level: 'alert',
+                level: 'journal',
+                wrongWay,
                 text: wrongWay
                     ? `🤔 La thermopompe devrait ${h.mode === 'heat' ? 'chauffer' : 'refroidir'} à ${h.temperature}°, mais ${s.name} est passé de ${fmt(before)}° à ${fmt(now)}° en ${Math.round(window)} min. Éteinte à la télécommande ? Je ne lui envoie plus rien en attendant.`
                     : `🤔 La thermopompe est en ${h.mode === 'heat' ? 'chauffage' : 'clim'} à ${h.temperature}° depuis ${Math.round(runningMin)} min, mais ${s.name} reste à ${fmt(now)}°. Commande infrarouge passée à côté, ou éteinte à la télécommande ?`,
                 facts: { mode: h.mode, consigne: h.temperature, depuis_min: Math.round(runningMin), piece: s.name, temperature: round1(now), il_y_a: round1(before) },
-                buttons: ['mark_off', 'resend'],
             });
         }
         return out;
@@ -202,13 +208,16 @@ const DETECTORS = {
         for (const s of ctx.climate) {
             const t = s.props.temperature;
             if (t == null) continue;
-            if (t < 14) {
+            const cold = coldLevel({ temp: t, quiet: ctx.quiet });
+            if (cold) {
                 out.push({
                     key: `indoor_cold:${s.did}`,
                     detector: 'indoor_extreme',
-                    level: 'alert',
+                    episode: { kind: 'cold', did: s.did, temp: t },
+                    level: cold,
                     text: `🥶 Seulement ${fmt(t)}° dans ${s.name}. Panne de chauffage ou coupure de courant ?`,
                     facts: { piece: s.name, temperature: t, clim: broadlinkService.describeState(ctx.heating), exterieur: ctx.outdoor?.temperature ?? null },
+                    buttons: cold === 'alert' ? ['resend'] : [],
                 });
             } else if (t > 28 && ctx.heating.power && ctx.heating.mode === 'heat') {
                 out.push({
@@ -344,7 +353,35 @@ const flush = async () => {
     await notifier.notify({ text, silent: !alert, builtin: 'companion.findings', detail: `${batch.length} remarques` });
 };
 
+// Épisodes de perte de chaleur : { [key]: { kind, did, low, sent } }. Un seul message par épisode,
+// réarmé seulement quand la pièce s'est réchauffée (episodeOver).
+const episodes = new Map();
+
+const endEpisodes = (climate) => {
+    for (const [key, ep] of episodes) {
+        const temp = climate.find((s) => s.did === ep.did)?.props.temperature;
+        if (episodeOver({ kind: ep.kind, low: ep.low, temp })) {
+            episodes.delete(key);
+            journal.log({ kind: 'companion', title: `Fin d'épisode : ${key.startsWith('indoor_cold') ? 'la pièce est revenue au-dessus de 17°' : 'la pièce s’est réchauffée'} (${fmt(temp)}°).`, data: { detector: key.split(':')[0], level: 'journal' } });
+        }
+    }
+};
+
+const dispatchEpisode = (finding) => {
+    const prev = episodes.get(finding.key);
+    const { action, episode } = episodeStep(prev, { level: finding.level, temp: finding.episode.temp });
+    episodes.set(finding.key, { kind: finding.episode.kind, did: finding.episode.did, ...episode });
+    if (action === 'skip') return;
+    if (action === 'journal') {
+        journal.log({ kind: 'companion', title: finding.text, data: { detector: finding.detector, level: 'journal' } });
+        return;
+    }
+    outbox.push(finding);
+    flushTimer ??= setTimeout(flush, 5_000);
+};
+
 const dispatch = (finding) => {
+    if (finding.episode) return dispatchEpisode(finding);
     const now = Date.now();
     const cooldown = (COOLDOWN_H[finding.detector] ?? 6) * 3600_000 * factor(finding.detector);
     if (now - (lastSent.get(finding.key) || 0) < cooldown) return;
@@ -383,10 +420,13 @@ const run = async () => {
             openDoors: openDoors(sensors),
             heating: broadlinkService.getState(),
             outdoor: await getOutdoorWeather(),
+            quiet: isQuiet(),
         };
+        endEpisodes(ctx.climate);
         for (const detect of Object.values(DETECTORS)) {
             for (const finding of detect(ctx)) {
-                if (finding.detector === 'heating_ineffective') broadlinkService.markUncertain('la pièce ne suit pas la consigne');
+                // Pièce qui refroidit alors que ça chauffe : la thermopompe est sans doute éteinte à la télécommande
+                if (finding.detector === 'heating_ineffective' && finding.wrongWay) broadlinkService.markUncertain('la pièce refroidit malgré le chauffage');
                 dispatch(finding);
             }
         }
@@ -416,6 +456,7 @@ export const inspect = async () => {
         openDoors: openDoors(sensors),
         heating: broadlinkService.getState(),
         outdoor: await getOutdoorWeather(),
+        quiet: isQuiet(),
     };
     return {
         findings: Object.values(DETECTORS).flatMap((d) => d(ctx)),
