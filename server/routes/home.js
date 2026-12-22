@@ -35,6 +35,7 @@ import * as veillee from '../veillee.js';
 import * as christmasLights from '../christmasLights.js';
 import * as cinema from '../cinema.js';
 import * as fireplace from '../fireplace.js';
+import * as candle from '../candle.js';
 import * as noel from '../noel.js';
 import { christmasSeason } from '../seasonLogic.js';
 import { snowIntensity } from '../christmasMusic.js';
@@ -335,6 +336,15 @@ router.post('/api/fireplace', async (req, res) => {
         if (req.body?.on === false) await fireplace.turnOff('écran');
         else await fireplace.turnOn('écran');
         res.json(await fireplace.status());
+    } catch (err) {
+        res.status(400).json({ error: err.message });
+    }
+});
+
+// Bouton « Bougie » de l'écran Lumières : effet natif Hue sur les lampes de la pièce
+router.post('/api/lights/candle', async (req, res) => {
+    try {
+        res.json(await candle.light(Array.isArray(req.body?.ids) ? req.body.ids : [], 'écran'));
     } catch (err) {
         res.status(400).json({ error: err.message });
     }

@@ -16,7 +16,7 @@ const AMBIANCES: (Ambiance & { bg: string; fg: string })[] = [
     { label: 'Lecture', ct: 233, level: 100, bg: '#F7E7C4', fg: '#2A2418' },
     { label: 'Détente', ct: 400, level: 60, bg: '#FFB45C', fg: '#2A2418' },
     { label: 'Focus', ct: 200, level: 100, bg: '#DCE8FF', fg: '#10213D' },
-    { label: 'Bougie', ct: 500, level: 25, bg: '#6E3B1E', fg: '#FFE2C4' },
+    { label: 'Bougie', ct: 500, level: 30, effect: 'candle',bg: '#6E3B1E', fg: '#FFE2C4' },
     { label: 'Veilleuse', ct: 454, level: 5, bg: '#3A2A12', fg: '#F2D9A6' },
 ];
 

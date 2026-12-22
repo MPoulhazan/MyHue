@@ -159,6 +159,8 @@ export interface Ambiance {
     level: number;
     ct?: number;
     hex?: string;
+    /** Effet natif Hue (API v2) appliqué par le serveur à la place d'une couleur fixe */
+    effect?: 'candle';
 }
 
 const hhmm = (d: Date) => d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
@@ -313,7 +315,11 @@ export function useHome() {
 
     const applyAmbiance = useCallback((ids: string[], a: Ambiance) => {
         const targets = lightsRef.current.filter((l) => ids.includes(l.id) && l.reachable);
-        targets.forEach((l, i) => {
+        if (a.effect === 'candle') {
+            // Vacillement natif dans l'ampoule (comme l'appli Hue) : c'est le Pi qui parle à l'API v2
+            targets.forEach((l) => (editing.current[l.id] = Date.now()));
+            axios.post('/api/lights/candle', { ids: targets.map((l) => l.id) }).catch(() => {});
+        } else targets.forEach((l, i) => {
             editing.current[l.id] = Date.now();
             const color = !l.colorable ? {} : a.ct ? { ct: a.ct } : a.hex ? { xy: hexToXy(a.hex), _hex: a.hex } : {};
             sendState(l.id, l.dimmable ? { on: true, bri: pctToBri(a.level), ...color } : { on: true }, i * 60);

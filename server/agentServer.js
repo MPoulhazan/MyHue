@@ -28,6 +28,7 @@ import * as mailbox from './mailbox.js';
 import * as cube from './cube.js';
 import * as fireplace from './fireplace.js';
 import * as christmasLights from './christmasLights.js';
+import * as candle from './candle.js';
 import * as cinema from './cinema.js';
 import * as camera from './camera.js';
 import * as cameraWatch from './cameraWatch.js';
@@ -74,6 +75,7 @@ app.use('/api/hue', (req, res) => {
         entranceLight.noteHueCommand(req.url, req.body); // allumée à la main : elle reste jusqu'à ce qu'on l'éteigne
         fireplace.noteHueCommand(req.url, req.body); // feu baissé à la main dans l'appli : ce niveau est gardé
         christmasLights.noteHueCommand(req.url, req.body); // lampe réglée à la main : elle sort de l'ambiance Noël
+        candle.noteHueCommand(req.url, req.body); // lampe en bougie éteinte ou réglée : l'effet s'arrête
     }
     hueProxy(req, res);
 });
