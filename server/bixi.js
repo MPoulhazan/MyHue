@@ -194,7 +194,9 @@ const checkAlerts = async () => {
     config.sent.keys.push(...fresh.map((a) => a.key));
     save();
     for (const a of fresh) {
-        await notifier.notify({ text: a.text, silent: a.key.startsWith('docks'), builtin: 'bixi.alerts', detail: a.text });
+        // Ses bornes : à la personne concernée ; vélos et météo : à ceux qui partent maintenant
+        const to = a.key.includes(':') ? a.key.split(':')[1] : leaving.filter((who) => !handled.has(who));
+        await notifier.notify({ text: a.text, silent: a.key.startsWith('docks'), builtin: 'bixi.alerts', detail: a.text, to });
         journal.log({ kind: 'system', title: a.text.replace(/^S+s/, 'BIXI : '), data: { key: a.key } });
     }
     if (config.lamp && fresh.some((a) => a.lamp)) await lightSignals.pulse(['bixi'], 'BIXI', 'bixi.alerts').catch((err) => console.warn('[BIXI] lampe :', err.message));

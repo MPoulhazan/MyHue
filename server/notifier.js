@@ -8,6 +8,7 @@ import axios from 'axios';
 import { randomBytes } from 'crypto';
 
 import * as builtins from './builtins.js';
+import { parsePeople, recipientsFor } from './notifierLogic.js';
 
 const TOKEN = process.env.TELEGRAM_BOT_TOKEN;
 const USER_IDS = (process.env.TELEGRAM_ALLOWED_USER_IDS || '')
@@ -26,19 +27,58 @@ const purge = () => {
 
 export const isConfigured = () => Boolean(TOKEN && USER_IDS.length);
 
+// --- Qui est derrière chaque compte : TELEGRAM_PEOPLE, sinon le prénom du compte Telegram ---
+
+const names = parsePeople(process.env.TELEGRAM_PEOPLE);
+let namesLoaded = null; // promesse : un seul appel getChat par compte inconnu
+const loadNames = () =>
+    (namesLoaded ??= (async () => {
+        let missing = false;
+        for (const id of USER_IDS) {
+            if (names.has(id)) continue;
+            try {
+                const { data } = await axios.get(`https://api.telegram.org/bot${TOKEN}/getChat`, { params: { chat_id: id }, timeout: 10_000 });
+                const name = data.result?.first_name || data.result?.username;
+                if (name) names.set(id, name);
+            } catch (err) {
+                missing = true;
+                console.warn(`⚠️  Telegram : prénom du compte ${id} illisible:`, err.response?.data?.description || err.message);
+            }
+        }
+        if (missing) setTimeout(() => (namesLoaded = null), 10 * 60_000); // on réessaiera
+    })());
+
+/** Comptes autorisés et la personne de chacun (diagnostic). */
+export const recipients = async () => {
+    if (isConfigured()) await loadNames();
+    return USER_IDS.map((id) => ({ id, name: names.get(id) || null }));
+};
+
+/** Les comptes qui reçoivent un message pour `to` ('all' par défaut, ou un ou plusieurs prénoms). */
+const chatsFor = async (to) => {
+    if (to == null || to === 'all') return USER_IDS;
+    await loadNames();
+    const ids = recipientsFor(USER_IDS, names, to);
+    if (!ids.length) console.log(`ℹ️  Telegram : aucun compte pour « ${[].concat(to).join(', ')} », message non envoyé.`);
+    return ids;
+};
+
 /**
  * @param {object} n
  * @param {string} n.text  message en texte brut
  * @param {{ label: string, run: () => Promise<string> }[]} [n.buttons]
  * @param {boolean} [n.silent]  sans son ni vibration (information, pas une alerte)
+ * @param {'all'|string|string[]} [n.to]  destinataire : tout le monde (défaut) ou une ou plusieurs personnes
  */
-export const notify = async ({ text, buttons = [], silent = false, builtin = null, detail = '' }) => {
+export const notify = async ({ text, buttons = [], silent = false, builtin = null, detail = '', to = 'all' }) => {
     // Automatisme intégré : son canal Telegram peut être coupé depuis l'appli
     if (builtin && !builtins.allows(builtin, 'telegram')) return false;
     if (!isConfigured()) {
         console.warn('⚠️  Notification non envoyée (Telegram non configuré):', text);
         return false;
     }
+    const chats = await chatsFor(to);
+    if (!chats.length) return false;
     purge();
     let reply_markup;
     if (buttons.length) {
@@ -49,7 +89,7 @@ export const notify = async ({ text, buttons = [], silent = false, builtin = nul
         };
     }
     let sent = false;
-    for (const chat_id of USER_IDS) {
+    for (const chat_id of chats) {
         try {
             await axios.post(`https://api.telegram.org/bot${TOKEN}/sendMessage`, {
                 chat_id,
@@ -73,12 +113,14 @@ export const notify = async ({ text, buttons = [], silent = false, builtin = nul
  * @param {Buffer} m.data
  * @param {string} [m.caption]
  */
-export const sendMedia = async ({ kind, data, caption = '', silent = false, builtin = null, detail = '' }) => {
+export const sendMedia = async ({ kind, data, caption = '', silent = false, builtin = null, detail = '', to = 'all' }) => {
     if (builtin && !builtins.allows(builtin, 'telegram')) return false;
     if (!isConfigured() || !data?.length) return false;
+    const chats = await chatsFor(to);
+    if (!chats.length) return false;
     const method = kind === 'video' ? 'sendVideo' : 'sendPhoto';
     let sent = false;
-    for (const chat_id of USER_IDS) {
+    for (const chat_id of chats) {
         const form = new FormData();
         form.append('chat_id', String(chat_id));
         if (caption) form.append('caption', caption);

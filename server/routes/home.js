@@ -1143,6 +1143,12 @@ router.post('/api/notify/callback', async (req, res) => {
     res.json(await notifier.handleCallback(req.body?.data));
 });
 
+// Qui reçoit les messages Telegram : chaque compte et la personne reconnue (id masqué)
+router.get('/api/notify/recipients', async (_req, res) => {
+    const list = await notifier.recipients();
+    res.json({ recipients: list.map((r) => ({ account: `…${String(r.id).slice(-3)}`, name: r.name })) });
+});
+
 // --- Capteurs ---
 
 router.get('/api/sensors', async (_req, res) => {
