@@ -14,7 +14,19 @@ import * as fireplace from './fireplace.js';
 import * as christmasLights from './christmasLights.js';
 import * as journal from './journal.js';
 
-export const CANDLE_BRIGHTNESS = 30; // %, le vacillement baisse encore un peu la lumière
+export const CANDLE_BRIGHTNESS = 15; // % (30 trop clair, retour du 2026-12-21)
+// Flamme ambrée plus chaude que la bougie par défaut de Hue (~1800 K tirant vers l'orange)
+const CANDLE_XY = { x: 0.575, y: 0.395 };
+const CANDLE_SPEED = 0.5;
+
+/** Corps v2 : couleur et vitesse via effects_v2 si la lampe le connaît, sinon couleur fixée puis effet. */
+const candleBody = (v2) => ({
+    on: { on: true },
+    dimming: { brightness: CANDLE_BRIGHTNESS },
+    ...(v2.effects_v2
+        ? { effects_v2: { action: { effect: 'candle', parameters: { color: { xy: CANDLE_XY }, speed: CANDLE_SPEED } } } }
+        : { ...(v2.color ? { color: { xy: CANDLE_XY } } : {}), effects: { effect: 'candle' } }),
+});
 const FALLBACK = { on: true, ct: 500, bri: Math.round((CANDLE_BRIGHTNESS / 100) * 254), transitiontime: 4 };
 const WATCH_MS = 10_000;
 
@@ -45,7 +57,12 @@ export async function light(ids = [], source = 'écran') {
         circadian.markManual([id]);
         try {
             if (supportsCandle(v2)) {
-                await hueV2Put('light', v2.id, { on: { on: true }, dimming: { brightness: CANDLE_BRIGHTNESS }, effects: { effect: 'candle' } });
+                try {
+                    await hueV2Put('light', v2.id, candleBody(v2));
+                } catch {
+                    // Couleur ou vitesse refusée par cette lampe : l'effet simple, au moins ça vacille
+                    await hueV2Put('light', v2.id, { on: { on: true }, dimming: { brightness: CANDLE_BRIGHTNESS }, effects: { effect: 'candle' } });
+                }
                 lit.set(id, v2.id);
                 native.push(id);
                 return;
