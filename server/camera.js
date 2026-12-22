@@ -91,7 +91,7 @@ async function relocate() {
     if (!(await miio.hello(known.ip)) && !(await miio.hello(known.ip))) return false;
     try {
         const yaml = await (await fetch(`${GO2RTC}/api/config`, { signal: AbortSignal.timeout(5_000) })).text();
-        const url = new RegExp(`^\s+${STREAM}:\s*\n\s+-\s*(xiaomi://\S+)`, 'm').exec(yaml)?.[1];
+        const url = new RegExp(`^\\s+${STREAM}:\\s*\\n\\s+-\\s*(xiaomi://\\S+)`, 'm').exec(yaml)?.[1];
         if (url && old && url.includes(`@${old}?`)) {
             const src = url.replace(`@${old}?`, `@${known.ip}?`);
             const r = await fetch(`${GO2RTC}/api/streams?name=${encodeURIComponent(STREAM)}&src=${encodeURIComponent(src)}`, { method: 'PUT', signal: AbortSignal.timeout(10_000) });
