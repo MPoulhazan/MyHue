@@ -1,7 +1,7 @@
 // node --test server/
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { inRange, sceneFor, shouldSweep, whiteState, pickEntrance, countMotion, startSession } from './entranceLight.js';
+import { inRange, sceneFor, shouldSweep, whiteState, pickEntrance, countMotion, startSession, switchedOn } from './entranceLight.js';
 test('whiteState : kelvins en mireds bornés, pourcentage en 1-254', () => {
     assert.deepEqual(whiteState({ ct: 4000, bright: 100 }), { on: true, bri: 254, transitiontime: 3, ct: 250 });
     assert.equal(whiteState({ ct: 2000, bright: 50 }, { min: 153, max: 454 }).ct, 454);
@@ -59,4 +59,11 @@ test('startSession : descendue par l’escalier = minuterie longue, par la porte
     assert.equal(startSession('motion', 1000).motions, 1);
     assert.equal(startSession('door').long, false, 'on rentre ou on sort');
     assert.equal(countMotion(startSession('motion', 0), 70_000).long, true, 'reste longue');
+});
+
+test('switchedOn : vue éteinte puis allumée sans passage = rallumée exprès', () => {
+    assert.equal(switchedOn(false, true), true);
+    assert.equal(switchedOn(null, true), false, 'pas encore vue (démarrage après panne) : on éteint');
+    assert.equal(switchedOn(true, true), false);
+    assert.equal(switchedOn(false, false), false);
 });

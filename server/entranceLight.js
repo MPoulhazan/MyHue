@@ -5,8 +5,10 @@
  * (lessive, chaussures) : la minuterie passe à 5 min, relancée à chaque mouvement.
  *
  * L'interrupteur est bloqué sur ON : l'ampoule s'éteint toujours 2 min après le dernier
- * passage, même allumée autrement (appli Hue, retour du courant) ; une ronde chaque minute
- * rattrape ces cas. Allumée à la main depuis MyHue, elle reste allumée jusqu'à ce qu'on l'éteigne
+ * passage. Une ronde chaque minute rattrape une ampoule allumée sans passage : si on l'avait vue
+ * éteinte juste avant, quelqu'un l'a rallumée exprès (coupure du courant au mur, appli Hue,
+ * le détecteur ne le voit pas dans la buanderie) : elle reste allumée 20 min, relancées par les
+ * mouvements. Allumée au démarrage du Pi (vraie panne de courant), elle s'éteint. Allumée à la main depuis MyHue, elle reste allumée jusqu'à ce qu'on l'éteigne
  * (les passages et la ronde la laissent tranquille). La nuit, blanc plus chaud.
  *
  * Le matin, autour de la sortie (même plage que lightSignals), elle montre d'abord quelques
@@ -34,6 +36,7 @@ const DEFAULTS = {
     lightId: null, // lampe Hue ; null = celle qui s'appelle « Entrée » ou qui est dans la pièce Entrée
     offAfterSec: 120,
     longOffAfterSec: 300, // quelqu'un est resté en bas (vu deux fois)
+    switchOffAfterSec: 1200, // rallumée exprès (courant coupé puis remis, appli Hue)
     nightFrom: '22:30',
     nightTo: '06:30',
     day: { ct: 4000, bright: 100 },
@@ -122,6 +125,13 @@ const localDate = (ts) => new Date(ts).toLocaleDateString('en-CA', { timeZone: T
  * Ronde : faut-il vérifier que l'ampoule est bien éteinte ? Oui dès qu'aucun passage n'a eu
  * lieu depuis le délai d'extinction et qu'on n'a pas déjà une extinction programmée.
  */
+/**
+ * Ronde : l'ampoule allumée sans passage a-t-elle été rallumée exprès ? Oui si on l'avait vue
+ * éteinte (ou injoignable, courant coupé) juste avant. Pas vue encore (démarrage du Pi après une
+ * panne) : non, on l'éteint.
+ */
+export const switchedOn = (prevOn, nowOn) => prevOn === false && nowOn === true;
+
 export const shouldSweep = (now, lastTriggerAt, offAfterSec, owned) => !owned && (!lastTriggerAt || now - lastTriggerAt >= offAfterSec * 1000);
 
 /** La lampe de l'entrée parmi celles du pont : réglée, sinon nommée « Entrée », sinon seule dans la pièce Entrée. */
@@ -202,7 +212,8 @@ const lastTrigger = { at: null, source: null };
 const OFF_RETRY_MS = 15_000;
 const OFF_MAX_TRIES = 40;
 
-const currentDelayMs = () => (owned?.long ? config.longOffAfterSec : config.offAfterSec) * 1000;
+const currentDelayMs = () => (owned?.switched ? config.switchOffAfterSec : owned?.long ? config.longOffAfterSec : config.offAfterSec) * 1000;
+let seenOn = null; // dernier état vu par la ronde ou laissé par nous (null = pas encore vu)
 
 const scheduleOff = (delayMs = currentDelayMs()) => {
     clearTimeout(offTimer);
@@ -219,6 +230,7 @@ const turnOff = async () => {
         await withBulb(() => put({ on: false, transitiontime: 8 }));
         owned = null;
         offAt = null;
+        seenOn = false;
     } catch (err) {
         owned.offTries = (owned.offTries || 0) + 1;
         console.warn(`⚠️  Lampe de l’entrée (extinction, essai ${owned.offTries}):`, err.message);
@@ -264,7 +276,10 @@ const turnOn = async (source, kind) => {
             const wasLong = owned.long;
             Object.assign(owned, countMotion(owned));
             if (owned.long && !wasLong) console.log(`💡 Lampe de l’entrée : quelqu’un est resté en bas, minuterie ${Math.round(config.longOffAfterSec / 60)} min`);
-        } else owned.long = false; // la porte s'ouvre : on sort ou on rentre, pas de buanderie
+        } else {
+            owned.long = false; // la porte s'ouvre : on sort ou on rentre, pas de buanderie
+            owned.switched = false;
+        }
         return scheduleOff();
     }
     if (!builtins.allows('entrance.light', 'lamp')) return;
@@ -305,8 +320,19 @@ const sweep = async () => {
         await withBulb(async (b) => {
             const { data } = await hueClient.get(`/lights/${b.id}`);
             sweepFailing = false;
-            if (!data.state?.on || data.state.reachable === false || owned) return;
+            const nowOn = Boolean(data.state?.on) && data.state.reachable !== false;
+            const prevOn = seenOn;
+            seenOn = nowOn;
+            if (!nowOn || owned) return;
+            if (switchedOn(prevOn, nowOn)) {
+                owned = { scene: null, motions: 0, long: true, switched: true };
+                scheduleOff();
+                console.log(`💡 Lampe de l’entrée rallumée exprès (courant ou appli) : allumée ${Math.round(config.switchOffAfterSec / 60)} min`);
+                journal.log({ kind: 'system', title: `Lampe de l’entrée rallumée à la main : ${Math.round(config.switchOffAfterSec / 60)} min` });
+                return;
+            }
             await put({ on: false, transitiontime: 8 });
+            seenOn = false;
             console.log('💡 Lampe de l’entrée allumée sans passage : éteinte');
         });
     } catch (err) {
@@ -351,6 +377,7 @@ export const noteHueCommand = (path, body) => {
     clearTimeout(offTimer);
     owned = null;
     offAt = null;
+    seenOn = body.on !== false;
     setManual(body.on !== false);
 };
 
@@ -395,6 +422,8 @@ export const getStatus = () => ({
     color: Boolean(bulb?.color),
     offAfterSec: config.offAfterSec,
     longOffAfterSec: config.longOffAfterSec,
+    switchOffAfterSec: config.switchOffAfterSec,
+    switched: Boolean(owned?.switched),
     nightFrom: config.nightFrom,
     nightTo: config.nightTo,
     day: config.day,
@@ -434,6 +463,11 @@ export const update = (patch = {}) => {
         const s = Number(patch.longOffAfterSec);
         if (!(s >= 60 && s <= 3600)) throw new Error('Délai long entre 1 min et 1 h');
         config.longOffAfterSec = Math.round(s);
+    }
+    if (patch.switchOffAfterSec !== undefined) {
+        const s = Number(patch.switchOffAfterSec);
+        if (!(s >= 60 && s <= 7200)) throw new Error('Délai entre 1 min et 2 h');
+        config.switchOffAfterSec = Math.round(s);
     }
     for (const k of ['nightFrom', 'nightTo']) {
         if (patch[k] === undefined) continue;
