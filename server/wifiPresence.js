@@ -119,6 +119,9 @@ const tick = async () => {
 };
 
 /** true / false, ou null si la présence Wi-Fi ne sait rien (aucun téléphone, ou pas sur le Pi). */
+/** Un appareil du réseau (dernière adresse connue) : par adresse MAC, ou le premier qui passe le filtre. */
+export const findDevice = (match) => [...devices.values()].find(typeof match === 'string' ? (d) => d.mac === match.toLowerCase() : match) || null;
+
 /** Noms des téléphones là en ce moment, ou null si la présence Wi-Fi ne sait rien. */
 export const phonesHereNow = () => (available ? phonesHere([...devices.values()], choices, Date.now()).map((d) => d.name || d.mac) : null);
 

@@ -20,6 +20,7 @@
 import { readFileSync, writeFileSync, existsSync } from 'fs';
 import { Readable } from 'stream';
 import * as presence from './presence.js';
+import * as wifi from './wifiPresence.js';
 import * as journal from './journal.js';
 import { bus } from './events.js';
 import { dataFile } from './dataDir.js';
@@ -38,7 +39,7 @@ const SNAPSHOT_TIMEOUT_MS = 20_000; // la première connexion P2P prend quelques
 const SNAPSHOT_REUSE_MS = 3_000;
 const FILE = dataFile('camera.json');
 
-// { autoSleep, awakeWhenSolo, holdOff, motionClips, token } — le token ne sort jamais de ce fichier
+// { autoSleep, awakeWhenSolo, holdOff, motionClips, token, mac } — le token ne sort jamais de ce fichier
 let config = { autoSleep: true, awakeWhenSolo: true, holdOff: false, motionClips: true, token: null };
 try {
     if (existsSync(FILE)) config = { ...config, ...JSON.parse(readFileSync(FILE, 'utf8')) };
@@ -77,6 +78,33 @@ async function readDevice() {
         }
     } catch { /* go2rtc pas encore prêt : on réessaiera */ }
     return device;
+}
+
+/**
+ * La box a donné une autre adresse à la caméra : on la retrouve par son adresse MAC (vue par la
+ * présence Wi-Fi), on vérifie qu'elle répond, puis on corrige l'URL du flux dans go2rtc.
+ */
+async function relocate() {
+    const old = device.ip;
+    const known = config.mac ? wifi.findDevice(config.mac) : wifi.findDevice((d) => /chuangmi|camera_ipc/i.test(d.name || ''));
+    if (!known?.ip || known.ip === old) return false;
+    if (!(await miio.hello(known.ip)) && !(await miio.hello(known.ip))) return false;
+    try {
+        const yaml = await (await fetch(`${GO2RTC}/api/config`, { signal: AbortSignal.timeout(5_000) })).text();
+        const url = new RegExp(`^\s+${STREAM}:\s*\n\s+-\s*(xiaomi://\S+)`, 'm').exec(yaml)?.[1];
+        if (url && old && url.includes(`@${old}?`)) {
+            const src = url.replace(`@${old}?`, `@${known.ip}?`);
+            const r = await fetch(`${GO2RTC}/api/streams?name=${encodeURIComponent(STREAM)}&src=${encodeURIComponent(src)}`, { method: 'PUT', signal: AbortSignal.timeout(10_000) });
+            if (!r.ok) throw new Error(`go2rtc ${r.status}`);
+        }
+    } catch (err) {
+        console.warn('[Caméra] Nouvelle adresse, go2rtc pas mis à jour :', err.message);
+    }
+    device.ip = known.ip;
+    if (!config.mac) { config.mac = known.mac; save(); }
+    console.log(`[Caméra] Retrouvée à ${known.ip} (avant ${old})`);
+    journal.log({ kind: 'system', title: `Caméra du salon : nouvelle adresse ${known.ip}`, data: { camera: true, ip: known.ip, before: old } });
+    return true;
 }
 
 /** La clé locale : celle rangée, sinon demandée au cloud (au plus une fois par heure). */
@@ -185,7 +213,10 @@ export async function check() {
     if (!ENABLED) return;
     const { ip } = await readDevice();
     if (!ip) return record(false);
-    record(Boolean((await miio.hello(ip)) || (await miio.hello(ip))));
+    let ok = Boolean((await miio.hello(ip)) || (await miio.hello(ip)));
+    if (!ok) ok = await relocate().catch(() => false);
+    else if (!config.mac) { const d = wifi.findDevice((x) => x.ip === ip && /chuangmi|camera_ipc/i.test(x.name || "")); if (d) { config.mac = d.mac; save(); } }
+    record(ok);
     if (!health.online) return;
     const token = await ensureToken();
     if (token) {
