@@ -113,6 +113,18 @@
 .mz-radio:hover:not(:disabled) .mz-radio-disc { transform: scale(1.06); }
 .mz-radio.playing .mz-radio-disc { box-shadow: 0 0 0 3px var(--h-bg), 0 0 0 6px var(--h-accent); }
 .mz-radio-disc .eq > span { background: currentColor; }
+.mz-radio-disc.more { background: transparent; border: 2px dashed var(--h-line-2); color: var(--h-muted); }
+.mz-radio:hover .mz-radio-disc.more { color: var(--h-text); border-color: var(--h-muted); }
+/* Panneau « Toutes les radios » */
+.mz-radio-search { margin-left: 0; flex: 1 1 100%; }
+.mz-radio-dot { width: 48px; height: 48px; flex: none; border-radius: 999px; background: var(--tone-bg); color: var(--tone-fg); display: inline-flex; align-items: center; justify-content: center; }
+.mz-radio-dot .eq > span { background: currentColor; }
+.mz-radio-group { display: flex; flex-direction: column; gap: 6px; margin-bottom: 18px; align-items: flex-start; }
+.mz-radio-group > .mz-tracks { align-self: stretch; }
+.mz-radio-group h3 { margin: 6px 8px 0; font-size: 14px; font-weight: 700; color: var(--h-muted); }
+.mz-star { color: var(--h-muted); }
+.mz-star.on { color: var(--h-accent); }
+.mz-star.on svg { fill: currentColor; }
 
 /* Comptes */
 .mz-accounts { gap: 12px; padding: 18px 20px; }

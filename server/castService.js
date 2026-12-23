@@ -328,7 +328,9 @@ const loadMedia = (mediaChannel, mediaUrl, contentType, metadata) => {
             media: {
                 contentId: mediaUrl,
                 contentType,
-                streamType: contentType === 'audio/mpeg' ? 'LIVE' : 'BUFFERED',
+                streamType: metadata?.live || contentType === 'audio/mpeg' ? 'LIVE' : 'BUFFERED',
+                // Radio en HLS (Radio-Canada, CBC) : segments AAC bruts
+                ...(contentType === 'application/x-mpegurl' ? { hlsSegmentFormat: 'aac' } : {}),
                 metadata: {
                     type: 0,
                     metadataType: 0,

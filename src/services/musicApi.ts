@@ -13,7 +13,26 @@ export interface MusicSource {
 export interface Radio {
     id: string;
     name: string;
+    /** Fréquence, ville ou genre */
+    sub: string;
     description: string;
+    region: string;
+    type: string;
+    /** Trouvée sur Radio Browser et gardée en favori */
+    custom?: boolean;
+}
+
+export interface RadioCatalog {
+    regions: { id: string; name: string }[];
+    types: { id: string; name: string }[];
+    stations: Radio[];
+    favorites: string[];
+}
+
+/** Résultat de Radio Browser : on le renvoie tel quel pour l'ajouter */
+export interface FoundRadio extends Radio {
+    url: string;
+    fmt: string;
 }
 
 export interface Mood {
@@ -71,7 +90,10 @@ export interface RecentEntry {
 }
 
 export interface MusicHome {
+    /** Les radios favorites, dans l'ordre */
     radios: Radio[];
+    /** Titre ou émission de la radio en cours, quand la station le donne */
+    radioLive?: string | null;
     moods: Mood[];
     suggestion: Suggestion;
     /** Les trois cartes : habitude, à redécouvrir, découverte */
@@ -139,6 +161,15 @@ export const musicApi = {
     /** Une source tirée au sort parmi ce qui n'a pas joué depuis longtemps. */
     async surprise(deviceId: string): Promise<{ picked: { kind: SourceKind; id: string; name: string } }> {
         return (await axios.post('/api/music/surprise', { deviceId })).data;
+    },
+    async radios(): Promise<RadioCatalog> {
+        return (await axios.get<RadioCatalog>('/api/music/radios')).data;
+    },
+    async favoriteRadio(id: string, on: boolean, station?: FoundRadio): Promise<RadioCatalog> {
+        return (await axios.post<RadioCatalog>('/api/music/radios/favorite', { id, on, station })).data;
+    },
+    async findRadios(q: string): Promise<FoundRadio[]> {
+        return (await axios.get<{ results: FoundRadio[] }>('/api/music/radios/search', { params: { q } })).data.results;
     },
     async search(q: string): Promise<YouTubeVideo[]> {
         return (await axios.get<{ results: YouTubeVideo[] }>('/api/music/search', { params: { q } })).data.results;

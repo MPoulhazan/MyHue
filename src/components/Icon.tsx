@@ -10,7 +10,7 @@ export type IconName =
     | 'trash' | 'drop' | 'snow' | 'wifi' | 'refresh' | 'chat'
     | 'mail' | 'bike' | 'metro' | 'city' | 'shield' | 'flame' | 'dice'
     | 'next' | 'prev' | 'shuffle' | 'search' | 'leaf' | 'target' | 'bolt' | 'bowl' | 'timer' | 'waves' | 'user' | 'heart' | 'car' | 'walk' | 'gift' | 'camera'
-    | 'download' | 'send' | 'pin';
+    | 'download' | 'send' | 'pin' | 'star';
 
 const PATHS: Record<IconName, string> = {
     home: 'M3 11l9-7 9 7M5 10v10h5v-6h4v6h5V10',
@@ -82,6 +82,7 @@ const PATHS: Record<IconName, string> = {
     walk: 'M14.5 4.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0zM12 8l-1.5 6 3 3v4M10.5 14l-2.5 7M9 11l3-3 3 3 2.5 1',
     gift: 'M4 11h16v10H4zM3 7h18v4H3zM12 7v14M12 7c-1.5-3-5-3-5-1s3 1 5 1zM12 7c1.5-3 5-3 5-1s-3 1-5 1z',
     city: 'M3 21h18M5 21V9l5-3v15M10 21V4l9 4v13M14 10h2M14 14h2M14 18h2M7 12h1M7 16h1',
+    star: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z',
 };
 
 export function Icon({ name, size = 20, strokeWidth = 1.8, className }: { name: IconName; size?: number; strokeWidth?: number; className?: string }) {

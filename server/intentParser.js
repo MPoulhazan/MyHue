@@ -37,7 +37,39 @@ const MUSIC_MOODS = [
     { id: 'soiree', words: /\b(soiree|fete|ambiance)\b/ },
     { id: 'dodo', words: /\b(dodo|dormir|endormir|sommeil|nuit)\b/ },
 ];
+// bare : le nom suffit (« mets France Inter ») ; sinon il faut le mot radio (« la radio rouge », pas « la lumière rouge »)
 const MUSIC_RADIOS = [
+    { id: 'ici-classique', words: /\bici musique classique\b/, bare: true },
+    { id: 'ici-musique', words: /\bici musique\b/, bare: true },
+    { id: 'ici-premiere', words: /\b(ici premiere|radio canada)\b/, bare: true },
+    { id: 'cbc-one', words: /\bcbc\b/, bare: true },
+    { id: '98-5', words: /\b(98 5|quatre vingt dix huit 5)\b/, bare: true },
+    { id: 'ckoi', words: /\bckoi\b/, bare: true },
+    { id: 'cism', words: /\bcism\b/, bare: true },
+    { id: 'ckut', words: /\bckut\b/, bare: true },
+    { id: 'france-inter', words: /\bfrance inter\b/, bare: true },
+    { id: 'franceinfo', words: /\bfrance ?info\b/, bare: true },
+    { id: 'france-culture', words: /\bfrance culture\b/, bare: true },
+    { id: 'france-musique', words: /\bfrance musique\b/, bare: true },
+    { id: 'jazz', words: /\bfip jazz\b/, bare: true },
+    { id: 'rock', words: /\bfip rock\b/, bare: true },
+    { id: 'electronic', words: /\bfip electro\b/, bare: true },
+    { id: 'fip-groove', words: /\bfip groove\b/, bare: true },
+    { id: 'fip-monde', words: /\bfip monde\b/, bare: true },
+    { id: 'fip-reggae', words: /\bfip reggae\b/, bare: true },
+    { id: 'fip-nouveautes', words: /\bfip nouveautes\b/, bare: true },
+    { id: 'fip', words: /\bfip\b/, bare: true },
+    { id: 'tsf-jazz', words: /\btsf\b/, bare: true },
+    { id: 'nova', words: /\bnova\b/, bare: true },
+    { id: 'meuh', words: /\bmeuh\b/, bare: true },
+    { id: 'nostalgie', words: /\bnostalgie\b/, bare: true },
+    { id: 'classic21', words: /\bclassic 21\b/, bare: true },
+    { id: 'couleur3', words: /\bcouleur 3\b/, bare: true },
+    { id: 'bbc-world', words: /\bbbc\b/, bare: true },
+    { id: 'wqxr', words: /\b(wqxr|w q x r)\b/, bare: true },
+    { id: 'kexp', words: /\b(kexp|k e x p)\b/, bare: true },
+    { id: 'energie', words: /\benergie\b/ },
+    { id: 'rouge', words: /\brouge\b/ },
     { id: 'lofi', words: /\blo ?fi\b/ },
     { id: 'jazz', words: /\bjazz\b/ },
     { id: 'electronic', words: /\b(electro|electronique)\b/ },
@@ -305,7 +337,7 @@ const parseMusic = (text, { devices = [], nowPlaying = null } = {}) => {
         };
     }
     if (!isControl && (PLAY_WORD.test(text) || /^(de la )?musique\b/.test(text))) {
-        const radio = /\bradio\b/.test(text) && MUSIC_RADIOS.find((r) => r.words.test(text));
+        const radio = MUSIC_RADIOS.find((r) => r.words.test(text) && (r.bare || /\bradio\b/.test(text)));
         const mood = !radio && MUSIC_MOODS.find((m) => m.words.test(text));
         if (radio || mood || /\bmusique\b/.test(text)) {
             const play = radio ? { what: 'radio', id: radio.id } : mood ? { what: 'mood', id: mood.id } : { what: 'suggestion' };
@@ -366,7 +398,7 @@ export const parseIntent = (rawText, context = {}) => {
 
     if (HEATING_WORD.test(text)) return parseHeating(text, heating);
     if (STATE_QUESTION.test(text)) return null;
-    if (MUSIC_WORD.test(text)) return parseMusic(text, cast);
+    if (MUSIC_WORD.test(text) || (PLAY_WORD.test(text) && MUSIC_RADIOS.some((r) => r.bare && r.words.test(text)))) return parseMusic(text, cast);
     return (
         parseSensorQuery(text, sensors) ||
         parseScene(text, scenes, roomGroups) ||

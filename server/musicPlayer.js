@@ -10,28 +10,71 @@ import { dataFile } from './dataDir.js';
 import * as habits from './musicHabits.js';
 import { christmasMusicOn, christmasDefault } from './christmasMusic.js';
 import * as variety from './musicVarietyLogic.js';
+import * as catalog from './radioCatalog.js';
+import * as live from './radioLive.js';
 
 const TZ = process.env.TZ || 'America/Toronto';
+const readJsonSafe = (file) => { try { return existsSync(file) ? JSON.parse(readFileSync(file, 'utf-8')) : null; } catch { return null; } };
 
 const PORT = Number(process.env.AGENT_PORT || 5174);
 const MAX_QUEUE = 100;
 const VIDEO_ID = /^[\w-]{11}$/;
 
-export const RADIOS = [
-    { id: 'lofi', name: 'Lo-fi', description: 'Pour se concentrer ou décompresser', streamUrl: 'https://streams.ilovemusic.de/iloveradio17.mp3' },
-    { id: 'jazz', name: 'Jazz doux', description: 'Saxophone et ambiance feutrée', streamUrl: 'https://streaming.radio.co/s774887f7b/listen' },
-    { id: 'electronic', name: 'Électro', description: 'Rythmes et synthés', streamUrl: 'https://streams.ilovemusic.de/iloveradio2.mp3' },
-    { id: 'ambient', name: 'Ambient', description: 'Nappes calmes et atmosphériques', streamUrl: 'https://uk2.internet-radio.com/proxy/radioart_ambient?mp=/stream' },
-    { id: 'piano', name: 'Piano', description: 'Pièces pour piano seul', streamUrl: 'https://live.musopen.org:8085/streamvbr0' },
-    { id: 'rock', name: 'Rock', description: 'Les grands classiques', streamUrl: 'https://streams.ilovemusic.de/iloveradio3.mp3' },
-    { id: 'classical', name: 'Classique', description: 'Orchestre et musique de chambre', streamUrl: 'https://stream.srg-ssr.ch/m/rsc_de/mp3_128' },
-    { id: 'chillout', name: 'Chill-out', description: 'Ambiance détendue', streamUrl: 'https://streams.ilovemusic.de/iloveradio7.mp3' },
-    // En saison seulement (fin novembre au 31 décembre) : Sinatra, Crosby, Nat King Cole en direct
-    { id: 'noel', name: 'Noël crooners', description: 'Les grands crooners de Noël en direct', streamUrl: 'https://listen.181fm.com/181-xstandards_128k.mp3', seasonal: true },
-];
+// Toutes les radios : le catalogue (server/radioCatalog.js) et celles ajoutées depuis Radio Browser
+export const RADIOS = catalog.STATIONS;
+const RADIOS_FILE = dataFile('radios.json');
+// { favorites: [id], custom: [station] }
+let radioPrefs = (() => {
+    const saved = readJsonSafe(RADIOS_FILE);
+    return { favorites: Array.isArray(saved?.favorites) ? saved.favorites : [...catalog.DEFAULT_FAVORITES], custom: Array.isArray(saved?.custom) ? saved.custom : [] };
+})();
+
+/** Une radio par son id : catalogue ou ajoutée à la main. */
+export const findRadio = (id) => RADIOS.find((r) => r.id === id) || radioPrefs.custom.find((r) => r.id === id) || null;
 
 /** Les radios du moment : celle de Noël n'existe qu'en saison. */
 export const radiosNow = (now = Date.now()) => RADIOS.filter((r) => !r.seasonal || christmasMusicOn(now, TZ));
+
+const publicRadio = (r) => ({ id: r.id, name: r.name, sub: r.sub || '', description: r.sub || '', region: r.region, type: r.type, ...(r.custom ? { custom: true } : {}) });
+
+/** Les favoris, dans l'ordre choisi (ceux qui n'existent plus ou hors saison sont sautés). */
+export const favoriteRadios = (now = Date.now()) => {
+    const seasonOk = (r) => !r.seasonal || christmasMusicOn(now, TZ);
+    return radioPrefs.favorites.map(findRadio).filter((r) => r && seasonOk(r)).map(publicRadio);
+};
+
+/** Tout pour le panneau « Toutes les radios ». */
+export const radioCatalog = (now = Date.now()) => ({
+    regions: catalog.REGIONS,
+    types: catalog.TYPES,
+    stations: [...radiosNow(now), ...radioPrefs.custom].map(publicRadio),
+    favorites: radioPrefs.favorites,
+});
+
+/** Ajoute ou retire un favori ; une radio de Radio Browser est gardée avec son flux. */
+export function setFavorite(id, on, station = null) {
+    let known = findRadio(id);
+    if (!known && on && station && String(id).startsWith('rb:')) {
+        known = catalog.cleanCustom(station);
+        if (!known || known.id !== id) throw new Error('Invalid station');
+        radioPrefs.custom = [...radioPrefs.custom.filter((r) => r.id !== id), known];
+    }
+    if (!known) throw new Error('Unknown radio');
+    const rest = radioPrefs.favorites.filter((f) => f !== id);
+    if (on && rest.length >= catalog.MAX_FAVORITES) throw new Error(`${catalog.MAX_FAVORITES} favoris au plus`);
+    radioPrefs.favorites = on ? [...rest, id] : rest;
+    // Une radio ajoutée qu'on retire des favoris n'a plus de raison d'être gardée
+    if (!on && known.custom) radioPrefs.custom = radioPrefs.custom.filter((r) => r.id !== id);
+    writeJson(RADIOS_FILE, radioPrefs);
+    return radioCatalog();
+}
+
+/** Ce que joue la radio en cours (titre ou émission), sans attendre le réseau. */
+export function radioLiveTitle() {
+    const st = state();
+    if (st.source?.kind !== 'radio') return null;
+    return live.peek(findRadio(st.source.id));
+}
 
 // Une ambiance joue la playlist qu'on lui a associée (mélangée), sinon sa radio
 export const MOODS = [
@@ -193,7 +236,8 @@ const playTracks = async (deviceId, tracks, startIndex, source) => {
 };
 
 const playRadio = async (deviceId, radio, source = null) => {
-    await cast.castMedia(deviceId, radio.streamUrl, 'audio/mpeg', { title: radio.name, subtitle: radio.description });
+    if (!radio) throw new Error('Unknown radio');
+    await cast.castMedia(deviceId, radio.url, catalog.contentTypeOf(radio), { title: radio.name, subtitle: radio.sub || '', live: true });
     session = { deviceId, source: source || { kind: 'radio', id: radio.id, name: radio.name, thumbnail: null }, tracks: [], lastIndex: 0, at: Date.now(), startedAt: Date.now() };
     saveSession();
 };
@@ -208,9 +252,7 @@ export async function play(req) {
     let source;
 
     if (kind === 'radio') {
-        const radio = RADIOS.find((r) => r.id === req.id);
-        if (!radio) throw new Error('Unknown radio');
-        await playRadio(deviceId, radio);
+        await playRadio(deviceId, findRadio(req.id));
         source = session.source;
         setSleep(0);
     } else if (kind === 'mood') {
@@ -231,7 +273,7 @@ export async function play(req) {
                 console.warn(`music: mood ${mood.id} playlists failed, using its radio (${err?.message})`);
             }
         }
-        if (!played) await playRadio(deviceId, RADIOS.find((r) => r.id === mood.radio), source);
+        if (!played) await playRadio(deviceId, findRadio(mood.radio), source);
         setSleep(mood.sleepMinutes || 0);
     } else if (kind === 'playlist') {
         const data = await yt.fetchPlaylistItems(req.id, MAX_QUEUE);
@@ -257,7 +299,7 @@ export async function play(req) {
         if (prev.tracks?.length) await playTracks(deviceId, prev.tracks, prev.lastIndex || 0, prev.source);
         else if (prev.source?.kind === 'mood') return play({ deviceId, kind: 'mood', id: prev.source.id });
         else {
-            const radio = RADIOS.find((r) => r.id === prev.source?.id);
+            const radio = findRadio(prev.source?.id);
             if (!radio) throw new Error('Nothing to resume');
             await playRadio(deviceId, radio, prev.source);
         }
@@ -317,7 +359,7 @@ export async function transfer(deviceId) {
     if (session?.tracks?.length && i >= 0) {
         await playTracks(deviceId, session.tracks, i, session.source);
     } else if (session?.source) {
-        const radio = RADIOS.find((r) => r.id === (session.source.kind === 'mood' ? MOODS.find((m) => m.id === session.source.id)?.radio : session.source.id));
+        const radio = findRadio(session.source.kind === 'mood' ? MOODS.find((m) => m.id === session.source.id)?.radio : session.source.id);
         if (!radio) throw new Error('Cannot move this');
         await playRadio(deviceId, radio, session.source);
     } else {
@@ -490,7 +532,7 @@ export async function surprise(deviceId, now = Date.now()) {
     ].filter((c) => sourceKey(c) !== playing).map((c) => ({ ...c, last: last[sourceKey(c)] ?? null }));
     // Rien de prêt (aucun historique) : une radio au hasard
     const pick = variety.surprisePick(candidates, now)
-        || (() => { const r = radiosNow(now).filter((x) => !x.seasonal); return { kind: 'radio', ...r[Math.floor(Math.random() * r.length)] }; })();
+        || (() => { const r = radiosNow(now).filter((x) => !x.seasonal && x.type !== 'info'); return { kind: 'radio', ...r[Math.floor(Math.random() * r.length)] }; })();
     const result = await play({ deviceId: id, kind: pick.kind, id: pick.id, name: pick.name, thumbnail: pick.thumbnail, shuffle: pick.kind === 'playlist' });
     return { ...result, picked: { kind: pick.kind, id: pick.id, name: pick.name, reason: pick.reason || null } };
 }

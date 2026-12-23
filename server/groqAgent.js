@@ -69,7 +69,7 @@ export const TOOLS = [
         'Lance de la musique sur une enceinte : la suggestion du moment, une ambiance ou une radio. Pour « mets de la musique », sans précision : what=suggestion.',
         {
             what: { type: 'string', enum: ['suggestion', 'mood', 'radio', 'next', 'previous'] },
-            id: { type: 'string', description: 'ambiance : zen, focus, energie, diner, soiree, dodo ; radio : lofi, jazz, electronic, ambient, piano, rock, classical, chillout' },
+            id: { type: 'string', description: 'ambiance : zen, focus, energie, diner, soiree, dodo ; radio : ici-premiere, ici-musique, ici-classique, cbc-one, 98-5, ckoi, rouge, energie, cism, ckut, france-inter, franceinfo, france-culture, france-musique, fip, jazz (FIP Jazz), rock (FIP Rock), electronic (FIP Électro), fip-groove, fip-monde, fip-reggae, fip-nouveautes, tsf-jazz, nova, meuh, nostalgie, classic21, couleur3, radio-classique, piano (classique doux), classical (Radio Swiss Classic), wqxr, kexp, bbc-world, chillout, lofi, ambient' },
             device_name: { type: 'string', description: 'facultatif : enceinte citée' },
         },
         ['what'],

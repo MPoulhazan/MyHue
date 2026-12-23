@@ -142,7 +142,7 @@ const syncRadio = async (wantId) => {
         // Le volume d'abord : l'enceinte ne doit jamais repartir au niveau de la dernière écoute
         await castService.setVolume(device.id, s.radio.volume / 100);
         await musicPlayer.play({ deviceId: device.id, kind: 'radio', id: wantId, habit: false });
-        const name = musicPlayer.RADIOS.find((r) => r.id === wantId)?.name || wantId;
+        const name = musicPlayer.findRadio(wantId)?.name || wantId;
         journal.log({ kind: 'system', title: `Radio de Cooper : ${name} à ${s.radio.volume} %`, data: {} });
         s.radioOn = { deviceId: device.id, id: wantId, since: Date.now() };
         save();

@@ -9,6 +9,7 @@ import * as googleHomeService from '../googleHomeService.js';
 import { getYtDlpAudioUrl } from '../ytdlp.js';
 import * as musicPlayer from '../musicPlayer.js';
 import * as musicHabits from '../musicHabits.js';
+import * as radioCatalog from '../radioCatalog.js';
 
 export const router = express.Router();
 
@@ -190,7 +191,10 @@ const fail = (res, error, status = 500) => res.status(status).json({ error: erro
 // Tout ce qu'il faut pour afficher l'écran Musique en un appel
 router.get('/api/music/home', (_req, res) => {
     res.json({
-        radios: musicPlayer.radiosNow().map(({ id, name, description }) => ({ id, name, description })),
+        // Les favoris seulement : le reste est dans le panneau « Toutes les radios »
+        radios: musicPlayer.favoriteRadios(),
+        // Le titre ou l'émission de la radio en cours, quand la station le dit
+        radioLive: musicPlayer.radioLiveTitle(),
         moods: musicPlayer.getMoods(),
         suggestion: musicPlayer.suggestion(),
         // Les trois cartes de « Pour ce moment », le bilan de la semaine, la dernière écoute de chaque playlist
@@ -204,6 +208,26 @@ router.get('/api/music/home', (_req, res) => {
 });
 
 router.get('/api/music/state', (_req, res) => res.json(musicPlayer.state()));
+
+// --- Radios : catalogue, favoris, recherche sur Radio Browser ---
+router.get('/api/music/radios', (_req, res) => res.json(musicPlayer.radioCatalog()));
+router.post('/api/music/radios/favorite', (req, res) => {
+    try { res.json(musicPlayer.setFavorite(String(req.body?.id || ''), Boolean(req.body?.on), req.body?.station || null)); } catch (e) { fail(res, e, 400); }
+});
+// Radio Browser : annuaire libre (radio-browser.info), seulement les flux qui marchent, les plus écoutés d'abord
+router.get('/api/music/radios/search', async (req, res) => {
+    const q = String(req.query.q || '').trim().slice(0, 60);
+    if (q.length < 2) return res.json({ results: [] });
+    try {
+        const r = await fetch(`https://de1.api.radio-browser.info/json/stations/search?name=${encodeURIComponent(q)}&hidebroken=true&order=clickcount&reverse=true&limit=15`, {
+            headers: { 'User-Agent': 'MyHue/1.0' }, signal: AbortSignal.timeout(8000),
+        });
+        if (!r.ok) throw new Error(`Radio Browser ${r.status}`);
+        const seen = new Set();
+        const results = (await r.json()).map(radioCatalog.fromRadioBrowser).filter((s) => s && !seen.has(s.name.toLowerCase()) && seen.add(s.name.toLowerCase()));
+        res.json({ results });
+    } catch (e) { fail(res, e, 502); }
+});
 
 // Carte de l'accueil : lance la suggestion du moment sur l'enceinte par défaut
 router.post('/api/music/surprise', async (req, res) => {

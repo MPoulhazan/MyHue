@@ -72,6 +72,12 @@ test('musique : lancer la suggestion, une ambiance ou une radio', () => {
     assert.deepEqual(play('lance de la musique pour dormir'), [{ type: 'music_play', what: 'mood', id: 'dodo' }]);
     assert.deepEqual(play('mets de la musique de Noël'), [{ type: 'music_play', what: 'mood', id: 'noel' }]);
     assert.deepEqual(play('mets la radio jazz'), [{ type: 'music_play', what: 'radio', id: 'jazz' }]);
+    assert.deepEqual(play('mets France Inter'), [{ type: 'music_play', what: 'radio', id: 'france-inter' }]);
+    assert.deepEqual(play('mets ICI Première dans la cuisine'), [{ type: 'music_play', what: 'radio', id: 'ici-premiere', deviceName: 'Cuisine' }]);
+    assert.deepEqual(play('lance FIP jazz'), [{ type: 'music_play', what: 'radio', id: 'jazz' }]);
+    assert.deepEqual(play('mets le 98,5'), [{ type: 'music_play', what: 'radio', id: '98-5' }]);
+    assert.deepEqual(play('mets la radio rouge'), [{ type: 'music_play', what: 'radio', id: 'rouge' }]);
+    assert.notDeepEqual(parseIntent('mets le salon en rouge', ctx)?.actions?.[0]?.type, 'music_play');
     assert.deepEqual(play('musique pour travailler'), [{ type: 'music_play', what: 'mood', id: 'focus' }]);
     assert.deepEqual(play('surprends-moi en musique'), [{ type: 'music_play', what: 'surprise' }]);
     assert.deepEqual(play('mets autre chose comme musique dans la cuisine'), [{ type: 'music_play', what: 'surprise', deviceName: 'Cuisine' }]);

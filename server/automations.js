@@ -20,6 +20,7 @@ import { timeTriggerDue, describeTimeTrigger, cleanTimeTrigger, startVolume } fr
 import * as presence from './presence.js';
 import { silenceText } from './sensorSilence.js';
 import { silenceAlreadyTold } from './notifierLogic.js';
+import { STATIONS } from './radioCatalog.js';
 
 // Capteur muet : un seul message par silence ({ "automationId|did": début du silence }), puis le résumé de la semaine
 const SILENCE_FILE = dataFile('silence-told.json');
@@ -78,7 +79,7 @@ const sensorLabel = (trigger) => {
     return trigger.sensorType === 'door' ? 'toute porte' : trigger.sensorType === 'water_leak' ? 'tout détecteur de fuite' : trigger.sensorType === 'smoke' ? 'tout détecteur de fumée' : 'tout capteur';
 };
 
-const RADIO_NAMES = { classical: 'Classique', jazz: 'Jazz doux', lofi: 'Lo-fi', piano: 'Piano', ambient: 'Ambient', chillout: 'Chill-out', rock: 'Rock', electronic: 'Électro' };
+const RADIO_NAMES = Object.fromEntries(STATIONS.map((s) => [s.id, s.name]));
 const musicLabel = (m) =>
     `${m.what === 'radio' ? `radio ${RADIO_NAMES[m.id] || m.id}` : `ambiance ${m.id}`} sur ${m.deviceName || 'l’enceinte par défaut'}${m.volume != null ? ` à ${m.volume} %` : ''}`;
 

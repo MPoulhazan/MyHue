@@ -3,7 +3,7 @@ import axios from 'axios';
 import { useSearchParams } from 'react-router-dom';
 import { useHomeData } from '../hooks/useHome';
 import { youtubeApi, type DeviceLogin, type YouTubeAccount, type YouTubePlaylist, type YouTubeVideo } from '../services/youtubeApi';
-import { musicApi, type Mood, type MusicHome, type PlayRequest, type Room, type Suggestion } from '../services/musicApi';
+import { musicApi, type FoundRadio, type Mood, type MusicHome, type PlayRequest, type Radio, type RadioCatalog, type Room, type Suggestion } from '../services/musicApi';
 import { Icon, type IconName } from '../components/Icon';
 import { Equalizer } from '../components/shell/MiniPlayer';
 import { greeting } from '../components/home/cards';
@@ -24,7 +24,8 @@ const MOOD_LOOK: Record<string, { icon: IconName; tone: string }> = {
     noel: { icon: 'gift', tone: 'noel' },
 };
 
-const RADIO_TONES = ['amber', 'sky', 'lime', 'peach', 'lilac', 'mint', 'night', 'amber'];
+// Une couleur par genre : la rangée des favoris se lit d'un coup d'œil
+const RADIO_TONE: Record<string, string> = { info: 'sky', hits: 'peach', rock: 'lime', jazz: 'amber', classique: 'lilac', decouverte: 'mint', detente: 'night' };
 
 const DAYS = ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'];
 const sinceText = (t: number) => {
@@ -57,6 +58,7 @@ export function Music() {
     const [busy, setBusy] = useState<string | null>(null);
     const [notice, setNotice] = useState<string | null>(null);
     const [queueOpen, setQueueOpen] = useState(false);
+    const [radiosOpen, setRadiosOpen] = useState(false);
     const [sheet, setSheet] = useState<YouTubePlaylist | null>(null);
     // /music?q=… (« Écouter l'artiste » depuis une idée de sortie) : la recherche est déjà lancée
     const [params] = useSearchParams();
@@ -191,24 +193,33 @@ export function Music() {
             )}
             </div>
 
-            {home && (
-                <section className="mz-section" aria-label="Radios">
-                    <div className="mz-head"><h2>Radios</h2></div>
-                    <div className="mz-radios">
-                        {home.radios.map((r, i) => {
-                            const playing = state?.source?.kind === 'radio' && state.source.id === r.id;
-                            return (
-                                <button key={r.id} type="button" className={`mz-radio ${playing ? 'playing' : ''}`} title={r.description}
-                                    disabled={blocked || busy === `radio:${r.id}`} onClick={() => play(`radio:${r.id}`, { kind: 'radio', id: r.id, name: r.name }, r.name)}>
-                                    <span className={`mz-radio-disc tone-${RADIO_TONES[i % RADIO_TONES.length]}`}>
-                                        {playing ? <Equalizer paused={now?.paused} /> : <Icon name="radio" size={24} />}
-                                    </span>
-                                    <span>{busy === `radio:${r.id}` ? 'Lancement…' : r.name}</span>
-                                </button>
-                            );
-                        })}
-                    </div>
-                </section>
+            {home && (() => {
+                const playingId = state?.source?.kind === 'radio' ? state.source.id : null;
+                // La radio en cours reste visible même si elle n'est pas en favori
+                const row = playingId && !home.radios.some((r) => r.id === playingId) && state?.source
+                    ? [{ id: playingId, name: state.source.name, sub: '', description: '', region: '', type: '' }, ...home.radios]
+                    : home.radios;
+                return (
+                    <section className="mz-section" aria-label="Radios">
+                        <div className="mz-head"><h2>Radios</h2></div>
+                        <div className="mz-radios">
+                            {row.map((r) => (
+                                <RadioDisc key={r.id} radio={r} playing={playingId === r.id} paused={now?.paused} busy={busy === `radio:${r.id}`} disabled={blocked}
+                                    onPlay={() => play(`radio:${r.id}`, { kind: 'radio', id: r.id, name: r.name }, r.name)} />
+                            ))}
+                            <button type="button" className="mz-radio" onClick={() => setRadiosOpen(true)}>
+                                <span className="mz-radio-disc more"><Icon name="plus" size={26} /></span>
+                                <span>Toutes les radios</span>
+                            </button>
+                        </div>
+                    </section>
+                );
+            })()}
+
+            {radiosOpen && (
+                <RadioSheet playingId={state?.source?.kind === 'radio' ? state.source.id : null} paused={now?.paused} busy={busy} blocked={blocked}
+                    onClose={() => { setRadiosOpen(false); loadHome(); }}
+                    onPlay={(r) => play(`radio:${r.id}`, { kind: 'radio', id: r.id, name: r.name }, r.name)} />
             )}
 
             <Accounts onChange={() => window.dispatchEvent(new Event('myhue-playlists'))} />
@@ -633,6 +644,142 @@ function QueuePanel({ tracks, index, title, onClose, onJump }: { tracks: YouTube
     );
 }
 
+function RadioDisc({ radio, playing, paused, busy, disabled, onPlay }: { radio: Radio; playing: boolean; paused?: boolean; busy: boolean; disabled: boolean; onPlay: () => void }) {
+    return (
+        <button type="button" className={`mz-radio ${playing ? 'playing' : ''}`} title={radio.sub || radio.name} disabled={disabled || busy} onClick={onPlay}>
+            <span className={`mz-radio-disc tone-${RADIO_TONE[radio.type] ?? 'mint'}`}>
+                {playing ? <Equalizer paused={paused} /> : <Icon name="radio" size={24} />}
+            </span>
+            <span>{busy ? 'Lancement…' : radio.name}</span>
+        </button>
+    );
+}
+
+/** Toutes les radios : par région puis par genre, recherche, étoile pour la rangée des favoris, Radio Browser pour le reste. */
+function RadioSheet({ playingId, paused, busy, blocked, onClose, onPlay }: {
+    playingId: string | null; paused?: boolean; busy: string | null; blocked: boolean; onClose: () => void; onPlay: (r: Radio) => void;
+}) {
+    const [cat, setCat] = useState<RadioCatalog | null>(null);
+    const [region, setRegion] = useState('qc');
+    const [q, setQ] = useState('');
+    const [found, setFound] = useState<FoundRadio[] | null>(null);
+    const [finding, setFinding] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+
+    useEffect(() => { musicApi.radios().then(setCat).catch(() => setError('Les radios ne répondent pas.')); }, []);
+    useEffect(() => {
+        const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, [onClose]);
+    // Nouvelle recherche : les anciens résultats d'internet ne valent plus
+    useEffect(() => { setFound(null); }, [q]);
+
+    const favs = new Set(cat?.favorites ?? []);
+    const toggle = async (r: Radio | FoundRadio, on: boolean) => {
+        setError(null);
+        try { setCat(await musicApi.favoriteRadio(r.id, on, 'url' in r ? r : undefined)); }
+        catch (err) { setError(errorText(err, on ? 'Impossible d’ajouter (12 favoris au plus).' : 'Impossible de retirer.')); }
+    };
+    const findOnline = async () => {
+        setFinding(true);
+        setError(null);
+        try { setFound(await musicApi.findRadios(q.trim())); } catch { setError('La recherche sur internet ne répond pas.'); setFound([]); } finally { setFinding(false); }
+    };
+
+    const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    const words = norm(q).split(' ').filter(Boolean);
+    const stations = cat?.stations ?? [];
+    const shown = words.length
+        ? stations.filter((s) => { const hay = norm(`${s.name} ${s.sub}`); return words.every((w) => hay.includes(w)); })
+        : region === 'fav' ? (cat?.favorites ?? []).map((id) => stations.find((s) => s.id === id)).filter((s): s is Radio => Boolean(s))
+            : stations.filter((s) => s.region === region && !s.custom);
+    const groups = words.length || region === 'fav'
+        ? [{ id: 'all', name: '', list: shown }]
+        : (cat?.types ?? []).map((t) => ({ ...t, list: shown.filter((s) => s.type === t.id) })).filter((g) => g.list.length);
+
+    const row = (r: Radio | FoundRadio, online = false) => {
+        const fav = favs.has(r.id);
+        const playing = playingId === r.id;
+        return (
+            <li key={r.id} className={`mz-track ${playing ? 'playing' : ''}`}>
+                <button type="button" className="mz-track-main" disabled={blocked || busy === `radio:${r.id}`}
+                    onClick={async () => { if (online && !fav) await toggle(r, true); onPlay(r); }}>
+                    <span className={`mz-radio-dot tone-${RADIO_TONE[r.type] ?? 'mint'}`}>{playing ? <Equalizer paused={paused} /> : <Icon name="radio" size={18} />}</span>
+                    <span className="mz-track-text">
+                        <strong>{r.name}</strong>
+                        <span className="muted">{busy === `radio:${r.id}` ? 'Lancement…' : r.sub}</span>
+                    </span>
+                </button>
+                <span className="mz-track-actions">
+                    <button type="button" className={`mz-icon-btn mz-star ${fav ? 'on' : ''}`} aria-pressed={fav}
+                        aria-label={fav ? `Retirer ${r.name} des favoris` : `Ajouter ${r.name} aux favoris`} onClick={() => toggle(r, !fav)}>
+                        <Icon name="star" size={20} />
+                    </button>
+                </span>
+            </li>
+        );
+    };
+
+    return (
+        <div className="mz-overlay" onClick={onClose}>
+            <section className="mz-sheet" role="dialog" aria-modal="true" aria-label="Toutes les radios" onClick={(e) => e.stopPropagation()}>
+                <div className="mz-sheet-head">
+                    <div className="mz-sheet-title">
+                        <h2>Radios</h2>
+                        <span className="muted">L’étoile met une radio dans ta rangée ({favs.size}/12)</span>
+                    </div>
+                    <button type="button" className="mz-icon-btn" aria-label="Fermer" onClick={onClose}><Icon name="close" size={22} /></button>
+                </div>
+                <div className="mz-sheet-actions">
+                    <form className="mz-search mz-radio-search" role="search" onSubmit={(e) => { e.preventDefault(); if (q.trim().length >= 2) findOnline(); }}>
+                        <Icon name="search" size={20} />
+                        <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Nom ou fréquence" aria-label="Chercher une radio" enterKeyHint="search" />
+                        {q && <button type="button" className="mz-icon-btn" aria-label="Effacer" onClick={() => setQ('')}><Icon name="close" size={18} /></button>}
+                    </form>
+                    {!words.length && (
+                        <div className="mz-mood-link" role="tablist" aria-label="Région">
+                            {[...(cat?.regions ?? []), { id: 'fav', name: 'Favoris' }].map((r) => (
+                                <button key={r.id} type="button" role="tab" aria-selected={region === r.id} className={`mz-mood-chip ${region === r.id ? 'on' : ''}`} onClick={() => setRegion(r.id)}>
+                                    {r.id === 'fav' && <Icon name="star" size={14} />}{r.name}
+                                </button>
+                            ))}
+                        </div>
+                    )}
+                </div>
+                <div className="mz-sheet-body">
+                    {error && <p className="muted" role="status">{error}</p>}
+                    {!cat && !error && <p className="muted">Chargement…</p>}
+                    {groups.map((g) => (
+                        <div key={g.id} className="mz-radio-group">
+                            {g.name && <h3>{g.name}</h3>}
+                            <div className="mz-tracks"><ul>{g.list.map((r) => row(r))}</ul></div>
+                        </div>
+                    ))}
+                    {cat && region === 'fav' && !words.length && !shown.length && <p className="muted">Aucun favori : touche l’étoile d’une radio.</p>}
+                    {words.length > 0 && (
+                        <div className="mz-radio-group">
+                            {!shown.length && <p className="muted">Pas dans la liste.</p>}
+                            {found === null
+                                ? q.trim().length >= 2 && (
+                                    <button type="button" className="mz-chip-btn" disabled={finding} onClick={findOnline}>
+                                        <Icon name="search" size={16} /> {finding ? 'Recherche…' : `Chercher « ${q.trim()} » sur internet`}
+                                    </button>
+                                )
+                                : (
+                                    <>
+                                        <h3>Sur internet</h3>
+                                        {found.length ? <div className="mz-tracks"><ul>{found.map((r) => row(r, true))}</ul></div> : <p className="muted">Aucune radio trouvée.</p>}
+                                    </>
+                                )}
+                        </div>
+                    )}
+                </div>
+            </section>
+        </div>
+    );
+}
+
 function PlayerBar({ home, onQueue, onSleep }: { home: MusicHome | null; onQueue: () => void; onSleep: (minutes: number) => void }) {
     const { cast } = useHomeData();
     const [clock, setClock] = useState(() => Date.now());
@@ -657,7 +804,7 @@ function PlayerBar({ home, onQueue, onSleep }: { home: MusicHome | null; onQueue
             {n.thumbnail ? <img src={n.thumbnail} alt="" className="mz-player-art" /> : <span className="mz-player-art"><Equalizer paused={n.paused} /></span>}
             <div className="mz-player-text">
                 <strong>{n.title}</strong>
-                <span className="muted">{[n.subtitle, state?.source?.name && state.source.name !== n.title ? state.source.name : null].filter(Boolean).join(' · ')} · {n.device}</span>
+                <span className="muted">{[(state?.source?.kind === 'radio' && home?.radioLive) || n.subtitle, state?.source?.name && state.source.name !== n.title ? state.source.name : null].filter(Boolean).join(' · ')} · {n.device}</span>
             </div>
             <div className="mz-player-ctl">
                 {n.queue && <button type="button" className="mz-icon-btn lg" aria-label="Titre précédent" onClick={() => cast.skip(-1)}><Icon name="prev" size={24} strokeWidth={2.2} /></button>}

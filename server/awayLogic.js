@@ -8,8 +8,8 @@ export const GUARD_AFTER_MS = 24 * HOUR; // 24 h : on est vraiment partis, l'ala
 export const RETURN_HOLD_MS = 30 * 60_000; // porte ouverte sans téléphone revu : « quelqu'un est là » pendant 30 min
 export const ARRIVAL_DEDUP_MS = 10 * 60_000;
 
-// Radios douces pour un chien seul, dans l'ordre de rotation
-export const CALM_RADIOS = ['classical', 'piano', 'jazz', 'ambient'];
+// Radios pour un chien seul, dans l'ordre de rotation : des voix humaines (ICI Première) une fois sur deux
+export const CALM_RADIOS = ['ici-premiere', 'classical', 'ici-premiere', 'piano'];
 export const RADIO_FROM = 7 * 60; // pas de radio la nuit : Cooper fait dodo à 21 h
 export const RADIO_TO = 21 * 60;
 export const RADIO_SWITCH_MIN = 90;
