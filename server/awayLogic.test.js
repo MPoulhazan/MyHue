@@ -1,7 +1,7 @@
 // node --test server/
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { phaseOf, radioAt, radioHours, isDark, planSimDay, roomsOnAt, HOUR, CALM_RADIOS } from './awayLogic.js';
+import { phaseOf, radioAt, radioHours, isDark, planSimDay, roomsOnAt, arrivalLightsRoom, HOUR, CALM_RADIOS } from './awayLogic.js';
 
 const now = Date.UTC(2026, 10, 24, 23, 0);
 
@@ -89,4 +89,11 @@ test('an access door opening alerts only when the home is empty and the alarm is
     assert.equal(accessDoorAlert({ access: true, entrance: false, phase: 'guard', guardMode: 'vacation' }), false);
     assert.equal(accessDoorAlert({ access: false, entrance: false, phase: 'out', guardMode: null }), false);
     assert.equal(accessDoorAlert({ access: true, entrance: true, phase: 'out', guardMode: null }), false);
+});
+
+test('arrivalLightsRoom : le retour n’allume pas la chambre d’amis', () => {
+    assert.equal(arrivalLightsRoom('Chambre d’amis'), false);
+    assert.equal(arrivalLightsRoom("Chambre d'amis"), false);
+    assert.equal(arrivalLightsRoom('Chambre'), true);
+    assert.equal(arrivalLightsRoom('Salon'), true);
 });

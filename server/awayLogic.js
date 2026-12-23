@@ -71,3 +71,8 @@ export const planSimDay = (sunset, rand = Math.random) => {
 
 /** Pièces allumées à cette minute selon le plan. */
 export const roomsOnAt = (plan, min) => (plan?.rooms || []).filter((x) => min >= x.on && min < x.off).map((x) => x.room);
+
+/** Pièces que le retour n'allume jamais : la chambre d'amis (personne n'y dort d'habitude). */
+const ARRIVAL_SKIP = /\bchambre d.?amis\b/;
+const normName = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+export const arrivalLightsRoom = (name) => !ARRIVAL_SKIP.test(normName(name));

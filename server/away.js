@@ -23,7 +23,7 @@ import * as sensorRegistry from './sensorRegistry.js';
 import * as journal from './journal.js';
 import * as notifier from './notifier.js';
 import { hueClient, hueBaseUrl } from './hue.js';
-import { phaseOf, radioAt, radioHours, isDark, accessDoorAlert, ARRIVAL_DEDUP_MS, RETURN_HOLD_MS } from './awayLogic.js';
+import { phaseOf, radioAt, radioHours, isDark, accessDoorAlert, arrivalLightsRoom, ARRIVAL_DEDUP_MS, RETURN_HOLD_MS } from './awayLogic.js';
 
 const FILE = dataFile('away.json');
 const TZ = process.env.TZ || 'America/Toronto';
@@ -154,14 +154,14 @@ const syncRadio = async (wantId) => {
 
 // --- Retour ---
 
-/** Toutes les pièces (sauf l'entrée, qui a ses propres règles) au blanc du moment. */
+/** Toutes les pièces (sauf l'entrée, qui a ses propres règles, et la chambre d'amis) au blanc du moment. */
 const lightHouse = async () => {
     const { data: groups } = await hueClient.get('/groups');
     let ct = 454;
     try {
         ct = (await circadian.getStatus()).ct || ct;
     } catch { /* blanc chaud par défaut */ }
-    const rooms = Object.entries(groups).filter(([, g]) => g.type === 'Room' && g.lights?.length && !sensorRegistry.isEntrance(g.name));
+    const rooms = Object.entries(groups).filter(([, g]) => g.type === 'Room' && g.lights?.length && !sensorRegistry.isEntrance(g.name) && arrivalLightsRoom(g.name));
     for (const [id] of rooms) await hueClient.put(`/groups/${id}/action`, { on: true, bri: s.arrival.bri, ct, transitiontime: 10 });
     return rooms.map(([, g]) => g.name);
 };
