@@ -73,11 +73,12 @@ export function getStatus(now = Date.now()) {
 /** Les lampes du salon et de la salle à manger, avec leur état complet. */
 export async function fireLights() {
     const [{ data: lights }, { data: groups }] = await Promise.all([hueClient.get('/lights'), hueClient.get('/groups')]);
-    const ids = new Set(Object.values(groups)
+    const rooms = new Map(Object.values(groups)
         .filter((g) => g.type === 'Room' && FIRE_ROOMS.test(String(g.name).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()))
-        .flatMap((g) => g.lights || []));
-    return [...ids].filter((id) => lights[id]?.state?.reachable !== false).map((id) => ({
+        .flatMap((g) => (g.lights || []).map((id) => [id, g.name])));
+    return [...rooms.keys()].filter((id) => lights[id]?.state?.reachable !== false).map((id) => ({
         id,
+        room: rooms.get(id),
         name: lights[id].name,
         color: Boolean(lights[id].state?.xy),
         state: lights[id].state,

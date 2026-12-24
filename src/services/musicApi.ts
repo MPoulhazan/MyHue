@@ -77,6 +77,8 @@ export interface MusicState {
     source: MusicSource | null;
     tracks: YouTubeVideo[];
     index: number;
+    /** Lecture aléatoire de la file en cours */
+    shuffle?: boolean;
     sleepAt: number | null;
     resume: (MusicSource & { deviceId: string; at: number; index: number; count: number }) | null;
 }
@@ -144,6 +146,9 @@ export const musicApi = {
     },
     async jump(index: number): Promise<MusicState> {
         return (await axios.post('/api/music/jump', { index })).data;
+    },
+    async shuffle(on: boolean): Promise<MusicState> {
+        return (await axios.post('/api/music/shuffle', { on })).data;
     },
     async enqueue(deviceId: string, tracks: YouTubeVideo[]): Promise<{ queued?: number; state: MusicState }> {
         return (await axios.post('/api/music/enqueue', { deviceId, tracks })).data;

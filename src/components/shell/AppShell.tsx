@@ -121,11 +121,12 @@ export function AppShell() {
     const backToSettings = SETTINGS_PAGES.includes(pathname);
     // L'écran Musique a son propre lecteur
     const showPlayer = Boolean(home.cast.now) && pathname !== '/music';
+    const musicPlayer = Boolean(home.cast.now) && pathname === '/music';
 
     return (
         <HomeContext.Provider value={home}>
         <AgentOpenContext.Provider value={{ busy: voice.state !== 'idle', open: openAgent }}>
-            <div className={`shell ${phone ? 'phone' : ''} ${showPlayer ? 'has-player' : ''}`}>
+            <div className={`shell ${phone ? 'phone' : ''} ${showPlayer ? 'has-player' : ''} ${musicPlayer ? 'has-music-player' : ''}`}>
                 {!phone && (
                     <nav className="shell-rail" aria-label="Navigation principale">
                         {MAIN.map((d) => <NavItem key={d.to} dest={d} className="rail-item" />)}

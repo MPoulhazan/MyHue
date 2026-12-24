@@ -153,3 +153,8 @@
 .shell-player .mini-player { margin: 0; gap: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4); }
 .shell-player .mini-volume { display: none; }
 .shell.phone.has-player .shell-page { padding-bottom: calc(232px + env(safe-area-inset-bottom)); }
+
+/* Écran Musique sur téléphone : son lecteur (deux rangées, 132 px) est calé au-dessus des onglets, l’assistant au-dessus de lui */
+.shell.phone .mz-player { position: fixed; left: 8px; right: 8px; bottom: calc(82px + env(safe-area-inset-bottom)); z-index: 39; margin: 0; border-radius: 24px; border-bottom: 1px solid var(--h-line); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4); }
+.shell.phone.has-music-player .agent-fab { bottom: calc(226px + env(safe-area-inset-bottom)); }
+.shell.phone.has-music-player .shell-page { padding-bottom: calc(300px + env(safe-area-inset-bottom)); }

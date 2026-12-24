@@ -465,7 +465,7 @@ const queueItem = (it) => ({
     preloadTime: 20, // l'enceinte prépare le titre suivant 20 s avant la fin
 });
 
-/** Charge une liste de titres sur l'enceinte et démarre à startIndex. */
+/** Charge une liste de titres sur l'enceinte et démarre à startIndex (info.position : à cette seconde du titre). */
 export const castQueue = async (deviceId, items, startIndex = 0, info = {}) => {
     if (!items.length) throw new Error('Empty queue');
     const start = Math.max(0, Math.min(items.length - 1, startIndex));
@@ -487,7 +487,7 @@ export const castQueue = async (deviceId, items, startIndex = 0, info = {}) => {
             };
             const timer = setTimeout(() => { media.removeListener('message', handler); reject(new Error('Queue load timeout')); }, 20000);
             media.on('message', handler);
-            media.send({ type: 'QUEUE_LOAD', requestId: 12, items: items.map(queueItem), startIndex: start, repeatMode: 'REPEAT_OFF' });
+            media.send({ type: 'QUEUE_LOAD', requestId: 12, items: items.map(queueItem), startIndex: start, repeatMode: 'REPEAT_OFF', ...(info.position > 0 ? { currentTime: info.position } : {}) });
         });
         const receiverStatus = await readReceiverStatus(receiver).catch(() => null);
         const first = items[start];
@@ -538,6 +538,48 @@ export const queueJump = (deviceId, delta) => queueCommand(deviceId, () => ({ ty
 
 /** Ajoute des titres à la fin de la file. */
 export const queueAppend = (deviceId, items) => queueCommand(deviceId, () => ({ type: 'QUEUE_INSERT', items: items.map(queueItem) }));
+
+/**
+ * Réordonne la file sans couper le titre en cours.
+ * @param {number[]} order positions actuelles dans l'ordre voulu
+ * @param {number} index position actuelle du titre en cours
+ */
+export const queueReorder = async (deviceId, order, index) => {
+    const { conn: { client, receiver, cleanup } } = await connectDevice(deviceId);
+    try {
+        const status = await readReceiverStatus(receiver);
+        const app = (status.applications || []).find((a) => a.appId === DEFAULT_MEDIA_RECEIVER_APP_ID);
+        if (!app) throw new Error('No active queue');
+        const { media } = connectToApp(client, app.transportId);
+        let requestId = 30;
+        const ask = (msg) => new Promise((resolve, reject) => {
+            const id = ++requestId;
+            const done = (fn, value) => { clearTimeout(timer); media.removeListener('message', handler); fn(value); };
+            const handler = (data) => {
+                if (data.requestId !== id) return;
+                if (/^(INVALID|LOAD_FAILED|ERROR)/.test(data.type)) done(reject, new Error(data.reason || data.type));
+                else done(resolve, data);
+            };
+            const timer = setTimeout(() => done(reject, new Error('Queue timeout')), 6000);
+            media.on('message', handler);
+            media.send({ ...msg, requestId: id });
+        });
+        const current = (await ask({ type: 'GET_STATUS' })).status?.[0];
+        if (!current) throw new Error('No active media');
+        const { mediaSessionId, currentItemId } = current;
+        const { itemIds = [] } = await ask({ type: 'QUEUE_GET_ITEM_IDS', mediaSessionId });
+        // Le titre vient de changer, ou la file n'est plus la nôtre : on ne mélange pas à l'aveugle
+        if (itemIds.length !== order.length || itemIds[index] !== currentItemId) throw new Error('Queue out of sync');
+        const wanted = order.map((i) => itemIds[i]);
+        const at = wanted.indexOf(currentItemId);
+        const before = wanted.slice(0, at);
+        const after = wanted.slice(at + 1);
+        if (before.length) await ask({ type: 'QUEUE_REORDER', mediaSessionId, itemIds: before, insertBefore: currentItemId });
+        if (after.length) await ask({ type: 'QUEUE_REORDER', mediaSessionId, itemIds: after }); // sans repère : à la fin
+    } finally {
+        cleanup();
+    }
+};
 
 /** Volume et activité de chaque enceinte joignable (pour la liste des pièces). */
 export const getRoomStates = async () => {

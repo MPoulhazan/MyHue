@@ -140,24 +140,14 @@ const nextAlarm = async () => {
     }
 };
 
-const speak = async (message) => {
-    const engine = await ttsEngine();
-    if (config.volume != null) {
-        await haService.callService('media_player', 'volume_set', { entity_id: config.speaker, volume_level: config.volume / 100 });
-    }
-    await haService.callService('tts', 'speak', {
-        entity_id: engine,
-        media_player_entity_id: config.speaker,
-        message,
-        language: ttsLanguage(engine),
-        cache: false,
-    });
-};
+// Durée d'une phrase dite, à la louche (la synthèse met un moment à démarrer)
+const speechMs = (message) => Math.max(4000, 2500 + message.length * 75);
 
 /**
  * Annonce sur plusieurs enceintes (alarme) : volume monté le temps du message, puis remis.
- * Si la musique de MyHue jouait sur l'enceinte, elle repart après la phrase.
+ * Si la musique de MyHue jouait sur l'enceinte, elle repart après la phrase, là où elle en était.
  * @param {string[]} speakers entités media_player
+ * @param opts.volume 0-1, ou null pour garder celui de l'enceinte
  */
 export const announce = async (speakers, message, { volume = 0.7, holdMs = 20_000, builtin = null, detail = '' } = {}) => {
     if (builtin && !builtins.allows(builtin, 'voice')) return false;
@@ -170,7 +160,7 @@ export const announce = async (speakers, message, { volume = 0.7, holdMs = 20_00
         journal.log({ kind: 'system', title: `« ${builtins.nameOf(builtin)} » pas dit : de la musique jouait`, data: { builtin } });
         return false;
     }
-    for (const p of players) {
+    if (volume != null) for (const p of players) {
         await haService.callService('media_player', 'volume_set', { entity_id: p.entity_id, volume_level: volume }).catch(() => {});
     }
     await haService.callService('tts', 'speak', {
@@ -182,13 +172,14 @@ export const announce = async (speakers, message, { volume = 0.7, holdMs = 20_00
     });
     if (builtin) builtins.ran(builtin, 'voice', detail || message, busy ? { music: ours ? 'resumed' : 'cut' } : {});
     const restoreVolume = () => {
+        if (volume == null) return;
         for (const p of players) {
             if (p.attributes.volume_level == null) continue;
             haService.callService('media_player', 'volume_set', { entity_id: p.entity_id, volume_level: p.attributes.volume_level }).catch(() => {});
         }
     };
     if (!ours) {
-        setTimeout(restoreVolume, holdMs);
+        setTimeout(restoreVolume, Math.max(holdMs, speechMs(message)));
         return true;
     }
     resumeAfter(ours, message, speakers, restoreVolume).catch((err) => console.warn('⚠️  Annonce, reprise de la musique:', err.message));
@@ -199,15 +190,19 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** Attend la fin de la phrase, remet le volume, puis relance la musique au même titre (ou la même radio). */
 const resumeAfter = async (ours, message, speakers, restoreVolume) => {
-    await sleep(Math.max(4000, 2500 + message.length * 75));
-    for (let i = 0; i < 20; i++) {
+    await sleep(speechMs(message));
+    // Un long texte (le briefing) peut déborder davantage de l'estimation
+    const extra = 20 + Math.round(message.length / 20);
+    for (let i = 0; i < extra; i++) {
         const states = await haService.getStates('media_player').catch(() => []);
         if (!states.some((p) => speakers.includes(p.entity_id) && p.state === 'playing')) break;
         await sleep(1000);
     }
     restoreVolume();
     await sleep(800);
-    await (await music()).play({ deviceId: ours.deviceId, kind: 'resume' });
+    // Quelqu'un a lancé autre chose pendant la phrase : on n'y touche pas
+    if ((await music()).startedSince(ours)) return;
+    await (await music()).play({ deviceId: ours.deviceId, kind: 'resume', position: ours.position });
     journal.log({ kind: 'system', title: `Musique relancée sur ${ours.name} après une annonce`, data: { deviceId: ours.deviceId } });
 };
 
@@ -223,10 +218,18 @@ export const preview = async ({ personal = true } = {}) => {
     return composeBriefing(await getWeatherDetails(), flexd.getStatus(), localParts().day, undefined, [...extras, city.briefingLine(), skyLine, mailbox.briefingLine(mailbox.getView())]);
 };
 
-/** Dit le briefing tout de suite. */
+/**
+ * Dit le briefing tout de suite ; la musique de MyHue s'interrompt puis reprend.
+ * @returns null si le réglage « se tait quand la musique joue » l'a retenu
+ */
 export const play = async (source = 'interface') => {
     const text = await preview();
-    await speak(text);
+    const planned = source === 'planifié';
+    const said = await announce([config.speaker], text, {
+        volume: config.volume != null ? config.volume / 100 : null,
+        ...(planned ? { builtin: 'briefing.morning', detail: 'dit sur l’enceinte' } : {}),
+    });
+    if (!said) return null;
     journal.log({ kind: 'system', title: `Briefing du matin dit sur ${config.speaker.replace('media_player.', '')}`, data: { source } });
     return { text, speaker: config.speaker };
 };
@@ -247,6 +250,13 @@ const plannedMinutes = async (now) => {
 };
 let lastAlarmSeen = null;
 
+/** Une musique que MyHue n'a pas lancée (Spotify, « Hey Google ») joue sur l'enceinte : il ne saurait pas la relancer. */
+const foreignMusic = async () => {
+    const player = (await haService.getStates('media_player')).find((p) => p.entity_id === config.speaker);
+    if (player?.state !== 'playing') return false;
+    return !(await music()).liveOn([player.attributes.friendly_name, config.speaker.replace('media_player.', '')].filter(Boolean));
+};
+
 const tick = async () => {
     if (!config.enabled || !haService.isConfigured()) return;
     const now = Date.now();
@@ -256,11 +266,18 @@ const tick = async () => {
     if (at == null || local.minutes < at || local.minutes > at + LATE_LIMIT_MIN) return;
     if (presence.anyoneHome() === false) return;
     if (!builtins.allows('briefing.morning', 'voice')) return;
+    // On attend la fin de cette musique (nouvel essai chaque minute) ; passé la demi-heure, pas de briefing
+    if (await foreignMusic().catch(() => false)) {
+        if (local.minutes < at + LATE_LIMIT_MIN) return;
+        config.lastPlayedDay = local.day;
+        save();
+        journal.log({ kind: 'system', title: 'Briefing du matin pas dit : de la musique jouait', data: {} });
+        return;
+    }
     config.lastPlayedDay = local.day;
     save();
     try {
         await play('planifié');
-        builtins.ran('briefing.morning', 'voice');
     } catch (err) {
         console.error('❌ Briefing du matin:', err.message);
         journal.log({ kind: 'system', title: `Briefing du matin impossible : ${err.message}`, data: {} });

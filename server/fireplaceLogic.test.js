@@ -45,7 +45,7 @@ test('corps v2 et support de l’effet', () => {
     assert.equal(supportsFire(null), false);
 });
 
-import { effectCommand, shouldLightOnReturn, cinemaPlan, isEvening, cinemaCommand, cinemaRelevance, cinemaSceneMarks, cinemaSceneRecalled, cinemaStillApplied, CINEMA_BRI, RETURN_WINDOW } from './fireplaceLogic.js';
+import { effectCommand, shouldLightOnReturn, cinemaPlan, isEvening, cinemaCommand, cinemaRelevance, cinemaSceneMarks, cinemaSceneRecalled, cinemaStillApplied, cinemaRestore, CINEMA_BRI, RETURN_WINDOW } from './fireplaceLogic.js';
 
 test('effectCommand: table basse, ruban ou effet obligatoire', () => {
     assert.deepEqual(effectCommand('Table basse en bougie'), { effect: 'candle' });
@@ -139,6 +139,24 @@ test('cinemaStillApplied : la séance tombe quand on a tout rallumé ou éteint'
     assert.equal(cinemaStillApplied(active, lights([{ on: true, bri: CINEMA_BRI }, { on: true, bri: CINEMA_BRI }, { on: false }])), true);
     assert.equal(cinemaStillApplied(active, lights([{ on: true, bri: 254 }, { on: true, bri: 254 }, { on: true }])), false);
     assert.equal(cinemaStillApplied(active, lights([{ on: false }, { on: false }, { on: true }])), false);
+});
+
+test('cinemaRestore : une pièce éteinte à la main reste éteinte', () => {
+    // 1 et 14 (étagère) au salon, 12 (plafond) à la salle à manger
+    const active = { dimmed: { 1: 200, 12: 150 }, off: ['14'], rooms: { 1: 'Salon', 12: 'Salle à manger', 14: 'Salon' } };
+    const dim = { on: true, bri: CINEMA_BRI, reachable: true };
+    const off = { on: false, bri: CINEMA_BRI, reachable: true };
+    const lights = (salon, plafond) => ({ 1: { state: salon }, 12: { state: plafond }, 14: { state: { on: false, reachable: true } } });
+    assert.deepEqual(cinemaRestore(active, lights(dim, dim)), { bri: { 1: 200, 12: 150 }, on: ['14'] });
+    assert.deepEqual(cinemaRestore(active, lights(off, off)), { bri: {}, on: [] });
+    // Salon coupé, plafond encore tamisé : seul le plafond revient
+    assert.deepEqual(cinemaRestore(active, lights(off, dim)), { bri: { 12: 150 }, on: [] });
+    // Coupé au mur : injoignable vaut éteint
+    assert.deepEqual(cinemaRestore(active, lights({ ...dim, reachable: false }, off)), { bri: {}, on: [] });
+    // « Sors du mode cinéma » : on demande de la lumière
+    assert.deepEqual(cinemaRestore(active, lights(off, off), { asked: true }).on, ['14']);
+    // Seule l'étagère était allumée avant la séance : elle revient
+    assert.deepEqual(cinemaRestore({ dimmed: {}, off: ['14'], rooms: {} }, lights(off, off)).on, ['14']);
 });
 
 test('cinemaRelevance : une carte seulement pendant la séance', () => {

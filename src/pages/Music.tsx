@@ -225,7 +225,8 @@ export function Music() {
             <Accounts onChange={() => window.dispatchEvent(new Event('myhue-playlists'))} />
 
             {now && (
-                <PlayerBar home={home} onQueue={() => setQueueOpen(true)}
+                <PlayerBar home={home} onQueue={() => setQueueOpen(true)} shuffling={busy === 'shuffle'}
+                    onShuffle={(on) => run('shuffle', () => musicApi.shuffle(on), 'Lecture aléatoire impossible pour l’instant, réessaie.')}
                     onSleep={(minutes) => run('sleep', () => musicApi.sleep(minutes), 'Minuterie refusée.')} />
             )}
 
@@ -780,7 +781,9 @@ function RadioSheet({ playingId, paused, busy, blocked, onClose, onPlay }: {
     );
 }
 
-function PlayerBar({ home, onQueue, onSleep }: { home: MusicHome | null; onQueue: () => void; onSleep: (minutes: number) => void }) {
+function PlayerBar({ home, shuffling, onQueue, onShuffle, onSleep }: {
+    home: MusicHome | null; shuffling: boolean; onQueue: () => void; onShuffle: (on: boolean) => void; onSleep: (minutes: number) => void;
+}) {
     const { cast } = useHomeData();
     const [clock, setClock] = useState(() => Date.now());
     useEffect(() => {
@@ -815,11 +818,17 @@ function PlayerBar({ home, onQueue, onSleep }: { home: MusicHome | null; onQueue
                 <button type="button" className="mz-icon-btn lg" aria-label="Arrêter" onClick={() => cast.control('stop')}><Icon name="stop" size={20} strokeWidth={2.4} /></button>
             </div>
             <div className="mz-player-side">
+                {state && state.index >= 0 && state.tracks.length > 1 && (
+                    <button type="button" className={`mz-chip-btn ${state.shuffle ? 'on' : ''}`} aria-label="Lecture aléatoire" aria-pressed={Boolean(state.shuffle)}
+                        disabled={shuffling} onClick={() => onShuffle(!state.shuffle)}>
+                        <Icon name="shuffle" size={18} /><span className="mz-lbl">Aléatoire</span>
+                    </button>
+                )}
                 {state && state.tracks.length > 0 && (
-                    <button type="button" className="mz-chip-btn" onClick={onQueue}><Icon name="list" size={18} /> {left} à suivre</button>
+                    <button type="button" className="mz-chip-btn" aria-label={`${left} à suivre, voir la file`} onClick={onQueue}><Icon name="list" size={18} />{left}<span className="mz-lbl">à suivre</span></button>
                 )}
                 <button type="button" className={`mz-chip-btn ${sleepLeft ? 'on' : ''}`} onClick={nextSleep} aria-label={sleepLeft ? `Minuterie : arrêt dans ${sleepLeft} minutes. Changer` : 'Programmer un arrêt'}>
-                    <Icon name="timer" size={18} /> {sleepLeft ? `${sleepLeft} min` : 'Minuterie'}
+                    <Icon name="timer" size={18} />{sleepLeft ? <> {sleepLeft} min</> : <span className="mz-lbl">Minuterie</span>}
                 </button>
                 <div className="mz-player-vol" role="group" aria-label="Volume">
                     <button type="button" aria-label="Baisser le volume" onClick={() => cast.volume((n.volume ?? 50) - VOLUME_STEP)}><Icon name="minus" size={18} strokeWidth={2.4} /></button>

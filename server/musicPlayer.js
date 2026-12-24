@@ -12,6 +12,7 @@ import { christmasMusicOn, christmasDefault } from './christmasMusic.js';
 import * as variety from './musicVarietyLogic.js';
 import * as catalog from './radioCatalog.js';
 import * as live from './radioLive.js';
+import { shuffleOrder, originalOrder } from './queueLogic.js';
 
 const TZ = process.env.TZ || 'America/Toronto';
 const readJsonSafe = (file) => { try { return existsSync(file) ? JSON.parse(readFileSync(file, 'utf-8')) : null; } catch { return null; } };
@@ -145,7 +146,8 @@ export const getTrackLog = () => trackLog;
 
 // --- Session en cours (gardée sur disque pour « Reprendre ») ---
 const SESSION_FILE = dataFile('music-session.json');
-// { deviceId, source: { kind, id, name, thumbnail }, tracks: [{ videoId, title, artist, thumbnail }], lastIndex, at }
+// { deviceId, source: { kind, id, name, thumbnail }, tracks: [{ videoId, title, artist, thumbnail }], lastIndex, at,
+//   shuffle, original: la file avant mélange, since: début de l'écoute (gardé par une reprise) }
 let session = readJson(SESSION_FILE, null);
 const saveSession = () => writeJson(SESSION_FILE, session);
 
@@ -214,10 +216,12 @@ export function setSleep(minutes) {
 
 // --- Lancer une lecture ---
 
-const playTracks = async (deviceId, tracks, startIndex, source) => {
+/** opts : { shuffle, original, since } gardés dans la session ; position : seconde où reprendre le premier titre */
+const playTracks = async (deviceId, tracks, startIndex, source, { shuffle = false, original = null, since = null, position = 0 } = {}) => {
     const list = tracks.slice(0, MAX_QUEUE);
     if (!list.length) throw new Error('Aucun titre lisible');
     let start = Math.max(0, Math.min(list.length - 1, startIndex || 0));
+    const wanted = start;
     // On résout le premier titre tout de suite : une vidéo indisponible est sautée (3 essais)
     for (let tries = 0; tries < 3; tries++) {
         try { await getYtDlpAudioUrl(list[start].videoId); break; } catch (err) {
@@ -228,12 +232,15 @@ const playTracks = async (deviceId, tracks, startIndex, source) => {
     }
     if (list[start + 1]) getYtDlpAudioUrl(list[start + 1].videoId).catch(() => {});
     const items = list.map((t) => ({ ...t, url: streamUrl(deviceId, t.videoId), contentType: 'audio/mp4' }));
-    await cast.castQueue(deviceId, items, start, { source });
-    session = { deviceId, source, tracks: list, lastIndex: start, notedIndex: start, at: Date.now(), startedAt: Date.now() };
+    await cast.castQueue(deviceId, items, start, { source, position: start === wanted ? position : 0 });
+    session = { deviceId, source, tracks: list, lastIndex: start, notedIndex: start, at: Date.now(), startedAt: Date.now(), shuffle, original: shuffle ? original : null, since: since || Date.now() };
     saveSession();
     noteTrack(list[start].videoId, source);
     return { count: list.length, index: start };
 };
+
+/** Ce qu'une reprise ou un changement de pièce garde de la session. */
+const keepOrder = (s) => ({ shuffle: Boolean(s.shuffle), original: s.original || null, since: s.since || null });
 
 const playRadio = async (deviceId, radio, source = null) => {
     if (!radio) throw new Error('Unknown radio');
@@ -244,7 +251,8 @@ const playRadio = async (deviceId, radio, source = null) => {
 
 /**
  * Lance une source sur une enceinte.
- * req : { deviceId, kind: 'radio'|'playlist'|'mood'|'mix'|'tracks'|'resume', id?, name?, tracks?, startIndex?, shuffle?, thumbnail? }
+ * req : { deviceId, kind: 'radio'|'playlist'|'mood'|'mix'|'tracks'|'resume', id?, name?, tracks?, startIndex?, shuffle?, thumbnail?, position? }
+ * position : pour « resume », la seconde où reprendre le titre
  */
 export async function play(req) {
     const { deviceId, kind } = req;
@@ -267,7 +275,8 @@ export async function play(req) {
                 const items = lists.flatMap((r) => (r.status === 'fulfilled' ? r.value.items : []));
                 const mix = variety.freshMix(shuffled(items), trackLog, Date.now(), { cap: MAX_QUEUE });
                 if (!mix.tracks.length) throw new Error('no playable track');
-                await playTracks(deviceId, mix.tracks, 0, source);
+                // Une ambiance est toujours mélangée ; sans l'aléatoire, ses playlists se suivent
+                await playTracks(deviceId, mix.tracks, 0, source, { shuffle: true, original: originalOrder(mix.tracks, items).map((i) => mix.tracks[i]) });
                 played = true;
             } catch (err) {
                 console.warn(`music: mood ${mood.id} playlists failed, using its radio (${err?.message})`);
@@ -279,7 +288,7 @@ export async function play(req) {
         const data = await yt.fetchPlaylistItems(req.id, MAX_QUEUE);
         source = { kind: 'playlist', id: req.id, name: req.name || data.playlistName, thumbnail: req.thumbnail || data.playlistThumbnail || data.items[0]?.thumbnail || null };
         const tracks = req.shuffle ? shuffled(data.items) : data.items;
-        await playTracks(deviceId, tracks, req.shuffle ? 0 : req.startIndex, source);
+        await playTracks(deviceId, tracks, req.shuffle ? 0 : req.startIndex, source, { shuffle: Boolean(req.shuffle), original: data.items });
     } else if (kind === 'mix') {
         if (!VIDEO_ID.test(req.id)) throw new Error('Invalid video id');
         const tracks = await yt.mixFor(req.id);
@@ -292,11 +301,11 @@ export async function play(req) {
         const tracks = cleanTracks(req.tracks);
         // Une sélection n'est pas une habitude : pas d'id stable, pas de journal
         source = { kind: 'tracks', id: null, name: req.name || (tracks.length === 1 ? tracks[0].title : 'Sélection'), thumbnail: tracks[0]?.thumbnail || null };
-        await playTracks(deviceId, req.shuffle ? shuffled(tracks) : tracks, req.shuffle ? 0 : req.startIndex, source);
+        await playTracks(deviceId, req.shuffle ? shuffled(tracks) : tracks, req.shuffle ? 0 : req.startIndex, source, { shuffle: Boolean(req.shuffle), original: tracks });
     } else if (kind === 'resume') {
         if (!session) throw new Error('Nothing to resume');
         const prev = session;
-        if (prev.tracks?.length) await playTracks(deviceId, prev.tracks, prev.lastIndex || 0, prev.source);
+        if (prev.tracks?.length) await playTracks(deviceId, prev.tracks, prev.lastIndex || 0, prev.source, { ...keepOrder(prev), position: Number(req.position) || 0 });
         else if (prev.source?.kind === 'mood') return play({ deviceId, kind: 'mood', id: prev.source.id });
         else {
             const radio = findRadio(prev.source?.id);
@@ -337,6 +346,32 @@ export async function jumpTo(index) {
     return state();
 }
 
+/** Active ou coupe la lecture aléatoire de la file en cours, sans toucher au titre qui joue. */
+export async function setShuffle(on) {
+    const i = currentIndex();
+    if (i < 0) throw new Error('No queue');
+    const s = session;
+    if (Boolean(s.shuffle) === Boolean(on)) return state();
+    const original = on ? [...s.tracks] : s.original || s.tracks;
+    const order = on
+        ? shuffleOrder(s.tracks, i, variety.heardSince(trackLog, s.since || s.startedAt || 0))
+        : originalOrder(s.tracks, original);
+    await cast.queueReorder(s.deviceId, order, i);
+    // Autre chose a été lancé entre-temps : sa session n'est pas à toucher
+    if (session !== s) return state();
+    s.tracks = order.map((k) => s.tracks[k]);
+    s.shuffle = Boolean(on);
+    s.original = on ? original : null;
+    s.lastIndex = order.indexOf(i);
+    s.notedIndex = s.lastIndex;
+    s.at = Date.now();
+    saveSession();
+    // L'enceinte demandera bientôt le nouveau titre suivant : on le prépare
+    const next = s.tracks[s.lastIndex + 1];
+    if (next) getYtDlpAudioUrl(next.videoId).catch(() => {});
+    return state();
+}
+
 /** Ajoute à la file en cours ; sans file en cours, lance la sélection. */
 export async function enqueue(deviceId, rawTracks) {
     const tracks = cleanTracks(rawTracks);
@@ -344,7 +379,8 @@ export async function enqueue(deviceId, rawTracks) {
     const now = cast.getNowPlaying();
     if (now?.queue && session?.deviceId === now.deviceId && session.tracks.length + tracks.length <= MAX_QUEUE) {
         await cast.queueAppend(now.deviceId, tracks.map((t) => ({ ...t, url: streamUrl(now.deviceId, t.videoId), contentType: 'audio/mp4' })));
-        session.tracks.push(...tracks);
+        session.tracks = [...session.tracks, ...tracks];
+        if (session.original) session.original = [...session.original, ...tracks];
         saveSession();
         return { queued: tracks.length, state: state() };
     }
@@ -357,7 +393,7 @@ export async function transfer(deviceId) {
     if (from === deviceId) return state();
     const i = currentIndex();
     if (session?.tracks?.length && i >= 0) {
-        await playTracks(deviceId, session.tracks, i, session.source);
+        await playTracks(deviceId, session.tracks, i, session.source, keepOrder(session));
     } else if (session?.source) {
         const radio = findRadio(session.source.kind === 'mood' ? MOODS.find((m) => m.id === session.source.id)?.radio : session.source.id);
         if (!radio) throw new Error('Cannot move this');
@@ -383,8 +419,14 @@ export function liveOn(names) {
         session.lastIndex = i;
         saveSession();
     }
-    return { deviceId: now.deviceId, name: now.device };
+    return { deviceId: now.deviceId, name: now.device, since: now.since, position: i >= 0 ? now.position || 0 : 0 };
 }
+
+/** Une autre lecture a-t-elle été lancée depuis ce relevé de liveOn ? */
+export const startedSince = (ours) => {
+    const now = cast.getNowPlaying();
+    return Boolean(now && now.since !== ours.since);
+};
 
 /** État pour l'écran : source, file, position, minuterie, et de quoi reprendre. */
 export function state() {
@@ -395,6 +437,7 @@ export function state() {
         source: live ? session.source : null,
         tracks: live ? session.tracks : [],
         index: currentIndex(),
+        shuffle: Boolean(live && session.shuffle),
         sleepAt,
         resume: !live && session?.source ? { ...session.source, deviceId: session.deviceId, at: session.at, index: session.lastIndex, count: session.tracks?.length || 0 } : null,
     };

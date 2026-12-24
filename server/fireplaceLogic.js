@@ -215,6 +215,30 @@ export function cinemaStillApplied(active, lights = {}) {
     return dimmedHeld || offHeld;
 }
 
+/**
+ * Ce que la fin de séance remet. Une pièce éteinte à la main reste éteinte : l'étagère, éteinte par
+ * le cinéma, ne se rallume que si une lampe tamisée de sa pièce est encore allumée (2026-12-24 :
+ * projecteur puis salon coupés, l'étagère se rallumait une minute après).
+ * @param active { dimmed: { id: bri }, off: [ids], rooms: { id: pièce } }
+ * @param lights état v1 du pont { id: { state } }
+ * @param asked lumière demandée (« sors du mode cinéma ») : l'étagère revient dans tous les cas
+ * @returns { bri: { id: bri }, on: [ids] }
+ */
+export function cinemaRestore(active, lights = {}, { asked = false } = {}) {
+    const lit = (id) => Boolean(lights[id]?.state?.on) && lights[id].state.reachable !== false;
+    const dimmed = Object.keys(active?.dimmed || {});
+    const room = (id) => active?.rooms?.[id] ?? null;
+    const roomOff = (id) => {
+        const mates = dimmed.filter((d) => room(d) === room(id));
+        return mates.length > 0 && !mates.some(lit);
+    };
+    return {
+        // Une lampe éteinte entre-temps reste éteinte ; une lampe qu'on a re-réglée garde son réglage
+        bri: Object.fromEntries(Object.entries(active?.dimmed || {}).filter(([id]) => lit(id) && lights[id].state.bri === CINEMA_BRI)),
+        on: (active?.off || []).filter((id) => asked || !roomOff(id)),
+    };
+}
+
 /** Carte « Cinéma » de l'accueil : seulement pendant une séance, pour remettre la lumière. */
 export function cinemaRelevance(status) {
     if (status?.active) return { id: 'cinema', relevance: 'now', summary: 'lumières tamisées', until: null };

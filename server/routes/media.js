@@ -249,6 +249,9 @@ router.post('/api/music/prev', async (_req, res) => {
 router.post('/api/music/jump', async (req, res) => {
     try { res.json(await musicPlayer.jumpTo(Number(req.body?.index))); } catch (e) { fail(res, e); }
 });
+router.post('/api/music/shuffle', async (req, res) => {
+    try { res.json(await musicPlayer.setShuffle(Boolean(req.body?.on))); } catch (e) { fail(res, e); }
+});
 router.post('/api/music/enqueue', async (req, res) => {
     try { res.json(await musicPlayer.enqueue(req.body?.deviceId, req.body?.tracks)); } catch (e) { fail(res, e); }
 });

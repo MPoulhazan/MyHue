@@ -254,7 +254,7 @@
 
 @media (max-width: 1200px) {
     .mz-moods { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-    .mz-player-side .mz-chip-btn:not(.on) svg + * { display: none; }
+    .mz-player-side .mz-lbl { display: none; }
 }
 
 @media (max-width: 900px) {
@@ -283,6 +283,8 @@
     .mz-link { margin-left: 0; flex: 1 1 100%; }
     .mz-track-art { width: 64px; height: 40px; }
     .mz-player { margin: 0 -16px; padding: 12px; gap: 10px; }
+    .mz-player-side { gap: 6px; }
+    .mz-player-side .mz-chip-btn { min-width: 48px; padding: 0 12px; justify-content: center; }
     .mz-player-art { width: 48px; height: 48px; }
     .mz-player-ctl .mz-icon-btn.lg { width: 44px; height: 44px; }
     .mz-play { width: 52px; height: 52px; }

@@ -1,7 +1,8 @@
 /**
  * Mode cinéma : le soir, quand le projecteur est allumé (Netflix, YouTube, IPTV, un cast…),
  * les lampes allumées du salon et de la salle à manger passent à 20 % et l'étagère s'éteint.
- * Quand le projecteur s'éteint (1 min en veille ou hors réseau), tout revient comme avant.
+ * Quand le projecteur s'éteint (1 min en veille ou hors réseau), tout revient comme avant,
+ * sauf dans une pièce éteinte à la main entre-temps : elle reste éteinte.
  *
  * L'IPTV n'est pas une appli Cast : le projecteur ne la déclare pas. C'est donc l'écran allumé
  * (isStandBy faux dans le statut Cast) qui fait la séance, pas l'appli (2026-12-15 : passé de
@@ -26,7 +27,7 @@ import * as journal from './journal.js';
 import * as veillee from './veillee.js';
 import * as away from './away.js';
 import { hueClient, hueBaseUrl, hueV2Get } from './hue.js';
-import { cinemaPlan, isEvening, CINEMA_BRI, cinemaSceneMarks, cinemaSceneRecalled, cinemaStillApplied } from './fireplaceLogic.js';
+import { cinemaPlan, isEvening, CINEMA_BRI, cinemaSceneMarks, cinemaSceneRecalled, cinemaStillApplied, cinemaRestore } from './fireplaceLogic.js';
 
 const TV = (process.env.CINEMA_TV || process.env.VEILLEE_TV || 'Projecteur').trim();
 const ENABLED = process.env.CINEMA_ENABLED !== 'false';
@@ -36,7 +37,7 @@ const SCENE_POLL_MS = 4_000; // la scène de Google Home doit être corrigée vi
 const ARRIVAL_GRACE_MS = 3 * 60_000; // lumières rallumées par le retour : pas une sortie du cinéma
 const IDLE_POLLS_TO_STOP = 3; // ~1 min hors réseau : le projecteur est éteint (pas une simple coupure)
 
-let active = null; // { since, app, manual, sawProjector, dimmed: { id: bri }, off: [ids] }
+let active = null; // { since, app, manual, sawProjector, dimmed: { id: bri }, off: [ids], rooms: { id: pièce } }
 let idlePolls = 0;
 let dismissed = false; // sorti à la main : pas de nouveau cinéma tant que le projecteur est allumé
 let busy = false;
@@ -80,7 +81,7 @@ async function enter(app, { before = null, manual = false, projector = false } =
         ...plan.dim.map((id) => hueClient.put(`/lights/${id}/state`, { on: true, bri: CINEMA_BRI, ...(before ? colorOf(byId[id]) : {}), transitiontime: 20 }).catch(() => {})),
         ...[...plan.off, ...keepOff].map((id) => hueClient.put(`/lights/${id}/state`, { on: false, transitiontime: 20 }).catch(() => {})),
     ]);
-    active = { since: Date.now(), app, manual, sawProjector: projector, dimmed, off: plan.off };
+    active = { since: Date.now(), app, manual, sawProjector: projector, dimmed, off: plan.off, rooms: Object.fromEntries(lights.map((l) => [l.id, l.room])) };
     idlePolls = 0;
     journal.log({ kind: 'system', title: `Mode cinéma (${app || 'projecteur'}) : lumières à 20 %`, data: { dimmed: plan.dim.length, off: plan.off.length, manual } });
 }
@@ -90,13 +91,13 @@ async function leave(source = null) {
     if (!was) return;
     active = null;
     const { data: lights } = await hueClient.get('/lights');
+    const back = cinemaRestore(was, lights, { asked: Boolean(source) });
+    const none = !back.on.length && !Object.keys(back.bri).length;
     await Promise.all([
-        // Une lampe éteinte entre-temps reste éteinte ; une lampe qu'on a re-réglée garde son réglage
-        ...Object.entries(was.dimmed).filter(([id]) => lights[id]?.state?.on && lights[id].state.bri === CINEMA_BRI)
-            .map(([id, bri]) => hueClient.put(`/lights/${id}/state`, { bri, transitiontime: 30 }).catch(() => {})),
-        ...was.off.map((id) => hueClient.put(`/lights/${id}/state`, { on: true }).catch(() => {})),
+        ...Object.entries(back.bri).map(([id, bri]) => hueClient.put(`/lights/${id}/state`, { bri, transitiontime: 30 }).catch(() => {})),
+        ...back.on.map((id) => hueClient.put(`/lights/${id}/state`, { on: true }).catch(() => {})),
     ]);
-    journal.log({ kind: 'system', title: source ? `Fin du mode cinéma (${source}) : lumières rétablies` : 'Fin du mode cinéma : lumières rétablies', data: { minutes: Math.round((Date.now() - was.since) / 60_000), source } });
+    journal.log({ kind: 'system', title: `Fin du mode cinéma${source ? ` (${source})` : ''} : ${none ? 'lumières déjà éteintes, laissées éteintes' : 'lumières rétablies'}`, data: { minutes: Math.round((Date.now() - was.since) / 60_000), source } });
 }
 
 /** Sortie à la main, projecteur allumé : la lumière revient et le mode ne se relance pas. */
