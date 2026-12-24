@@ -7,10 +7,37 @@ import { promisify } from 'util';
 const execFileAsync = promisify(execFile);
 const cache = new Map(); // videoId -> { url, expiresAt }
 
-export const getYtDlpAudioUrl = async (videoId) => {
-    const cached = cache.get(videoId);
-    if (cached && cached.expiresAt > Date.now()) return cached.url;
+// YouTube donne parfois un lien qui refuse (403) tout ce qui suit le premier Mo : l'enceinte s'arrête aussitôt.
+// Le tirage change d'une demande à l'autre ; en dernier essai, on se présente comme une autre appli.
+const CLIENTS = [null, null, 'android_vr'];
+const PROBE_FROM = 2_000_000;
 
+/** Le lien se lit-il au-delà du premier Mo ? Seul un refus net compte : une panne de réseau ne condamne pas le lien. */
+export const isPlayable = async (url, fetchFn = fetch) => {
+    try {
+        const res = await fetchFn(url, { headers: { Range: `bytes=${PROBE_FROM}-${PROBE_FROM + 1}` }, signal: AbortSignal.timeout(5000) });
+        await res.body?.cancel();
+        return res.status !== 403 && res.status !== 410;
+    } catch {
+        return true;
+    }
+};
+
+/** Premier lien lisible, en redemandant à YouTube si besoin. */
+export const firstPlayable = async (extract, probe = isPlayable) => {
+    for (const client of CLIENTS) {
+        const url = await extract(client);
+        if (await probe(url)) return url;
+    }
+    throw new Error('YouTube refuses this audio (403)');
+};
+
+/** Oublie le lien gardé (refusé par YouTube) : la prochaine demande en prend un neuf. */
+export const forgetAudioUrl = (videoId, url) => {
+    if (cache.get(videoId)?.url === url) cache.delete(videoId);
+};
+
+const extractAudio = async (videoId, client) => {
     const { stdout } = await execFileAsync(
         'yt-dlp',
         [
@@ -19,6 +46,7 @@ export const getYtDlpAudioUrl = async (videoId) => {
             '--get-url',
             '--no-warnings',
             '--no-playlist',
+            ...(client ? ['--extractor-args', `youtube:player_client=${client}`] : []),
             `https://www.youtube.com/watch?v=${videoId}`,
         ],
         { timeout: 15000 },
@@ -26,6 +54,13 @@ export const getYtDlpAudioUrl = async (videoId) => {
 
     const url = stdout.trim();
     if (!url) throw new Error('yt-dlp returned empty URL');
+    return url;
+};
+
+export const getYtDlpAudioUrl = async (videoId) => {
+    const cached = cache.get(videoId);
+    if (cached && cached.expiresAt > Date.now()) return cached.url;
+    const url = await firstPlayable((client) => extractAudio(videoId, client));
 
     // Les URLs YouTube expirent après ~6 h
     cache.set(videoId, { url, expiresAt: Date.now() + 4 * 60 * 60 * 1000 });

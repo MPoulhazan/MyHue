@@ -6,7 +6,7 @@ import axios from 'axios';
 import * as castService from '../castService.js';
 import * as youtubeService from '../youtubeService.js';
 import * as googleHomeService from '../googleHomeService.js';
-import { getYtDlpAudioUrl } from '../ytdlp.js';
+import { getYtDlpAudioUrl, forgetAudioUrl } from '../ytdlp.js';
 import * as musicPlayer from '../musicPlayer.js';
 import * as musicHabits from '../musicHabits.js';
 import * as radioCatalog from '../radioCatalog.js';
@@ -149,17 +149,27 @@ router.get('/api/youtube/stream/:videoId', async (req, res) => {
     const { videoId } = req.params;
     try {
         console.log(`🎵 Stream proxy for ${videoId} (Range: ${req.headers.range || 'none'})`);
-        const audioUrl = await getYtDlpAudioUrl(videoId);
-
         const headers = {};
         if (req.headers.range) headers['Range'] = req.headers.range;
 
-        const upstream = await axios.get(audioUrl, {
-            headers,
-            responseType: 'stream',
-            timeout: 30000,
-            validateStatus: (s) => s >= 200 && s < 400,
-        });
+        const open = async (lastTry) => {
+            const audioUrl = await getYtDlpAudioUrl(videoId);
+            try {
+                return await axios.get(audioUrl, {
+                    headers,
+                    responseType: 'stream',
+                    timeout: 30000,
+                    validateStatus: (s) => s >= 200 && s < 400,
+                });
+            } catch (error) {
+                // Lien refusé en cours de route : on en redemande un, une fois
+                error.response?.data?.destroy?.();
+                if (lastTry || ![403, 410].includes(error.response?.status)) throw error;
+                forgetAudioUrl(videoId, audioUrl);
+                return open(true);
+            }
+        };
+        const upstream = await open(false);
 
         for (const h of ['content-type', 'content-length', 'content-range', 'accept-ranges']) {
             if (upstream.headers[h]) res.setHeader(h, upstream.headers[h]);
