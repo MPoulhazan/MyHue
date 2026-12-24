@@ -827,7 +827,7 @@ function PlayerBar({ home, shuffling, onQueue, onShuffle, onSleep }: {
                 {state && state.tracks.length > 0 && (
                     <button type="button" className="mz-chip-btn" aria-label={`${left} à suivre, voir la file`} onClick={onQueue}><Icon name="list" size={18} />{left}<span className="mz-lbl">à suivre</span></button>
                 )}
-                <button type="button" className={`mz-chip-btn ${sleepLeft ? 'on' : ''}`} onClick={nextSleep} aria-label={sleepLeft ? `Minuterie : arrêt dans ${sleepLeft} minutes. Changer` : 'Programmer un arrêt'}>
+                <button type="button" className={`mz-chip-btn mz-sleep ${sleepLeft ? 'on' : ''}`} onClick={nextSleep} aria-label={sleepLeft ? `Minuterie : arrêt dans ${sleepLeft} minutes. Changer` : 'Programmer un arrêt'}>
                     <Icon name="timer" size={18} />{sleepLeft ? <> {sleepLeft} min</> : <span className="mz-lbl">Minuterie</span>}
                 </button>
                 <div className="mz-player-vol" role="group" aria-label="Volume">

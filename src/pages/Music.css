@@ -284,7 +284,13 @@
     .mz-track-art { width: 64px; height: 40px; }
     .mz-player { margin: 0 -16px; padding: 12px; gap: 10px; }
     .mz-player-side { gap: 6px; }
-    .mz-player-side .mz-chip-btn { min-width: 48px; padding: 0 12px; justify-content: center; }
+    .mz-player-side .mz-chip-btn { min-width: 44px; padding: 0 8px; gap: 6px; justify-content: center; flex: none; }
+    .mz-player-side .mz-chip-btn svg { flex: none; }
+    /* La minuterie en marche affiche ses minutes : l'icône laisse la place à la file */
+    .mz-player-side .mz-sleep.on svg { display: none; }
+    .mz-player-vol { gap: 0; }
+    .mz-player-vol button { width: 40px; }
+    .mz-player-vol span { min-width: 42px; }
     .mz-player-art { width: 48px; height: 48px; }
     .mz-player-ctl .mz-icon-btn.lg { width: 44px; height: 44px; }
     .mz-play { width: 52px; height: 52px; }
