@@ -7,7 +7,9 @@ import * as automations from '../automations.js';
 import * as circadian from '../circadian.js';
 import * as broadlinkService from '../broadlinkService.js';
 import { parseIntent } from '../intentParser.js';
-import { runGroqAgent, needsClaude, buildEscalation } from '../groqAgent.js';
+import { runGroqAgent } from '../groqAgent.js';
+import { answerQuestion } from '../askAnswer.js';
+import { isGeneralQuestion } from '../askLogic.js';
 import { handleMcpRequest } from '../mcpServer.js';
 import * as myDay from '../myDay.js';
 import * as together from '../together.js';
@@ -368,17 +370,6 @@ router.post('/api/agent', async (req, res) => {
             });
         }
 
-        // Hors périmètre maison : direct vers Claude, sans appel Groq
-        if (needsClaude(message)) {
-            return res.json({
-                message: 'Ça, c’est pour Claude : je te prépare la demande.',
-                actions: [],
-                actionResults: [],
-                tier: 'claude',
-                escalation: buildEscalation('hors périmètre maison', message),
-            });
-        }
-
         if (!GROQ_API_KEY) {
             return res.status(503).json({
                 error: 'Groq API key not configured. Add GROQ_API_KEY to .env',
@@ -391,6 +382,13 @@ router.post('/api/agent', async (req, res) => {
                   content: String(item.content || '').slice(0, 300),
               }))
             : [];
+
+        // Mails, agenda, actualité… : une vraie réponse à voix haute, sans passer par les outils de la maison
+        const personId = typeof person === 'string' ? person : null;
+        if (isGeneralQuestion(message)) {
+            const answer = await answerQuestion({ message, history: historyMessages, person: personId });
+            return res.json({ message: answer, actions: [], actionResults: [], tier: 'answer' });
+        }
 
         const callGroq = async () =>
             runGroqAgent({
@@ -442,13 +440,19 @@ router.post('/api/agent', async (req, res) => {
             }
         }
 
+        // Groq a reconnu une question générale : on y répond pour de vrai
+        if (result.question) {
+            const answer = await answerQuestion({ message: result.question, history: historyMessages, person: personId });
+            return res.json({ message: answer, actions: result.actions, actionResults: result.actionResults, tier: 'answer', model: GROQ_MODEL });
+        }
+
         logAgent(message, result.actionResults);
         const silent = isSilent(result.actions, result.actionResults);
         if (silent) learned.learn(message, result.actions, result.message);
         res.json({
             ...result,
             model: GROQ_MODEL,
-            tier: result.escalation ? 'claude' : 'llm',
+            tier: 'llm',
             silent,
         });
     } catch (error) {

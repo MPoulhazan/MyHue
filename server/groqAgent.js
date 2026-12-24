@@ -1,9 +1,8 @@
 // Niveau 1 de l'assistant : Groq avec tool calling natif.
 // Chaque appel d'outil est converti en action MyHue (même format que le
 // parser local), exécuté, puis renvoyé au modèle pour la phrase finale.
-// Ce qui dépasse la maison (mails, agenda, réorganisation) part vers Claude.
+// Une question qui ne pilote pas la maison part vers askAnswer.js (Web, agenda, mails).
 
-import { normalize } from './intentParser.js';
 import { TEMPLATES } from './automations.js';
 
 const AUTOMATION_TEMPLATES = Object.keys(TEMPLATES);
@@ -16,20 +15,6 @@ const MAX_TOKENS = 500;
 const COMPOUND = /\b(et|puis|ensuite|aussi)\b|,/;
 const maxRounds = (message) => (COMPOUND.test(String(message).toLowerCase()) ? 2 : 1);
 
-// Demandes hors périmètre MyHue : inutile de dépenser un appel Groq
-const CLAUDE_ONLY =
-    /\b(e ?mails?|mails?|courriels?|gmail|boite de reception|inbox|agenda|calendrier|rendez vous|reunion|reorganise[rz]?|reorganisation)\b/;
-
-export const claudeUrl = (prompt) =>
-    `https://claude.ai/new?q=${encodeURIComponent(prompt)}`;
-
-export const buildEscalation = (reason, prompt) => ({
-    reason,
-    prompt,
-    url: claudeUrl(prompt),
-});
-
-export const needsClaude = (message) => CLAUDE_ONLY.test(normalize(message));
 
 const tool = (name, description, properties, required = []) => ({
     type: 'function',
@@ -155,16 +140,15 @@ export const TOOLS = [
         ['rule_id'],
     ),
     tool(
-        'escalate_to_claude',
-        'Passe la main à Claude quand la demande sort de la maison (mails, agenda, recherche web) ou demande une vraie réflexion (réorganiser les scènes, planifier, analyser un historique). Ne pas utiliser pour une commande de lampe, clim ou musique.',
+        'answer_question',
+        'Question qui ne pilote pas la maison : culture, actualité, sport, recherche Web, agenda, mails, conseils, calculs. Une autre IA y répond à voix haute avec le Web, l’agenda et les mails. Ne pas utiliser pour une commande de lampe, clim ou musique, ni pour l’état de la maison.',
         {
-            reason: { type: 'string', description: 'Pourquoi, en une courte phrase' },
-            prompt: {
+            question: {
                 type: 'string',
-                description: 'La demande reformulée pour Claude, autonome et complète',
+                description: 'La question reformulée, autonome et complète (avec ce que la conversation précise)',
             },
         },
-        ['reason', 'prompt'],
+        ['question'],
     ),
 ];
 
@@ -316,7 +300,7 @@ Règles :
 - Réponds toujours en français, en une ou deux phrases courtes (la réponse peut être lue à voix haute).
 - Utilise exactement les IDs du contexte (lampes, groupes, scènes, capteurs, règles). Chaque scène est [id, nom, id du groupe].
 - Une question sur l'état de la maison (capteurs, lampes allumées, clim, règles) se répond directement depuis le contexte, sans outil.
-- Pour une demande hors maison ou qui demande une vraie réflexion, appelle escalate_to_claude et rien d'autre.
+- Pour une question qui ne pilote pas la maison (culture, actualité, Web, agenda, mails, conseils), appelle answer_question et rien d'autre.
 - Appelle directement les outils nécessaires ; une fois tout fait, ne réponds rien de plus.
 - N'éteins jamais la thermopompe (power false) sauf si on te demande explicitement d'éteindre le chauffage ou la clim. Une absence annoncée (« on part », « on rentre demain ») ne touche pas au chauffage : MyHue baisse la consigne tout seul et la remet au retour.
 
@@ -357,7 +341,7 @@ export const confirmationFor = (toolNames, actionResults) => {
 };
 
 // Un seul appel LLM : le modèle choisit les outils, la confirmation est construite ici.
-// Renvoie { message, actions, actionResults, escalation? }
+// Renvoie { message, actions, actionResults, question? }
 export const runGroqAgent = async ({
     client,
     model,
@@ -395,17 +379,11 @@ export const runGroqAgent = async ({
             return { message: reply.content?.trim() || 'Ok.', actions, actionResults };
         }
 
-        const escalateCall = calls.find((c) => c.function?.name === 'escalate_to_claude');
-        if (escalateCall) {
-            const args = parseArgs(escalateCall.function.arguments);
-            const prompt = args.prompt || message;
-            const reason = args.reason || 'demande trop complexe pour moi';
-            return {
-                message: `Je passe la main à Claude : ${reason.charAt(0).toLowerCase()}${reason.slice(1)}.`,
-                actions,
-                actionResults,
-                escalation: buildEscalation(args.reason || null, prompt),
-            };
+        // Question générale : la route la fait répondre (Web, agenda, mails) et lit la réponse
+        const askCall = calls.find((c) => c.function?.name === 'answer_question');
+        if (askCall) {
+            const args = parseArgs(askCall.function.arguments);
+            return { message: '', actions, actionResults, question: String(args.question || message) };
         }
 
         messages.push({ role: 'assistant', content: reply.content ?? null, tool_calls: calls });

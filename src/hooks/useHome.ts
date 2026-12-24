@@ -58,7 +58,6 @@ export interface AgentTurn {
     id: number;
     role: 'user' | 'assistant';
     content: string;
-    escalation?: string;
 }
 
 /** Réponse de l'agent ; silent = ordre exécuté sans erreur, rien à lire à voix haute. */
@@ -505,16 +504,16 @@ export function useHome() {
     // Renvoie la réponse de l'agent. En vocal : lue à voix haute, ou un simple son si l'ordre a réussi (silent)
     const askAgent = useCallback(async (message: string): Promise<AgentAnswer | undefined> => {
         const history = conversationRef.current.slice(-AGENT_MEMORY).map(({ role, content }) => ({ role, content }));
-        const say = (role: AgentTurn['role'], content: string, escalation?: string) =>
-            setConversation((c) => [...c, { id: ++logSeq, role, content, escalation }]);
+        const say = (role: AgentTurn['role'], content: string) =>
+            setConversation((c) => [...c, { id: ++logSeq, role, content }]);
         push(`> ${message}`);
         say('user', message);
         setThinking(true);
         try {
             const { data } = await axios.post('/api/agent', { message, history, person: readDayPick(), source: window.matchMedia(PHONE_QUERY).matches ? 'phone' : 'tablet' });
             const reply: string = data.message || data.reply || 'OK';
-            push(reply, '#C8F560', data.escalation?.url);
-            say('assistant', reply, data.escalation?.url);
+            push(reply, '#C8F560');
+            say('assistant', reply);
             setTimeout(loadLights, 600);
             setTimeout(cast.refresh, 1500); // l'agent a peut-être lancé ou coupé la musique
             return { text: reply, silent: Boolean(data.silent) };

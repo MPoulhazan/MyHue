@@ -612,3 +612,26 @@ export const getDay = async (personId) => {
         touch: cooperView?.line ? { who: 'Cooper', line: cooperView.line } : null,
     };
 };
+
+/**
+ * Ce que l'assistant vocal sait de chacun pour répondre à « j'ai quoi demain ? » ou « des mails importants ? » :
+ * agendas des 8 prochains jours et mails importants triés le matin par la tâche Claude.
+ * La personne devant l'écran (ou celle qui est seule à la maison) est en premier.
+ */
+export const answerContext = (personId = null) => {
+    const firstId = personId && people.some((p) => p.id === personId) ? personId : defaultPerson().id;
+    const fmt = (ms, allDay) => new Date(ms).toLocaleString('fr-CA', { timeZone: TZ, weekday: 'short', day: 'numeric', month: 'short', ...(allDay ? {} : { hour: '2-digit', minute: '2-digit' }) });
+    const now = Date.now();
+    return [...people]
+        .sort((a, b) => (a.id === firstId ? -1 : b.id === firstId ? 1 : 0))
+        .map((p) => ({
+            name: p.name,
+            speaking: p.id === firstId || undefined,
+            agenda: p.ical
+                ? calendar.eventsBetween(p.id, now, localMidnight(now) + 8 * 86_400_000).slice(0, 25).map((e) => ({ title: e.title, when: e.allDay ? `${fmt(e.start, true)} (journée)` : `${fmt(e.start)} → ${new Date(e.end).toLocaleTimeString('fr-CA', { timeZone: TZ, hour: '2-digit', minute: '2-digit' })}`, where: e.location || undefined }))
+                : 'agenda non branché',
+            importantMails: p.mails
+                ? !freshMails(p) ? 'pas de tri des mails depuis hier' : freshMails(p).items.map((m) => ({ from: m.from, subject: m.subject, summary: m.summary, draftReady: Boolean(m.draft) || undefined }))
+                : 'mails non suivis',
+        }));
+};

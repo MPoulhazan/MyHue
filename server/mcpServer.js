@@ -1,5 +1,5 @@
 // Niveau 2 de l'assistant : MyHue exposé en serveur MCP pour l'app Claude
-// (connecteur claude.ai). Mêmes outils que Groq, sans escalate_to_claude,
+// (connecteur claude.ai). Mêmes outils que Groq, sans answer_question,
 // plus get_home_state puisque Claude n'a pas le contexte dans son prompt.
 // Mode stateless : un serveur + un transport par requête POST.
 
@@ -109,7 +109,7 @@ const callDayTool = (name, args) => {
 };
 
 const ACTION_TOOLS = TOOLS.map((t) => t.function)
-    .filter((f) => f.name !== 'escalate_to_claude')
+    .filter((f) => f.name !== 'answer_question')
     .map((f) => ({ name: f.name, description: f.description, inputSchema: f.parameters }));
 
 const textResult = (data, isError = false) => ({

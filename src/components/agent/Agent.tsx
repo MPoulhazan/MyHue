@@ -153,9 +153,6 @@ export function AgentSheet({ voice, conversation, thinking, onAsk, onClear, onCl
                     {conversation.map((turn) => (
                         <div key={turn.id} className={`agent-msg ${turn.role}`}>
                             {turn.content}
-                            {turn.escalation && (
-                                <a className="agent-escalate" href={turn.escalation} target="_blank" rel="noreferrer">Demander à Claude ↗</a>
-                            )}
                         </div>
                     ))}
                     {thinking && <div className="agent-msg assistant typing" aria-label="L'assistant réfléchit"><i /><i /><i /></div>}

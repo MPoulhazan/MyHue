@@ -290,7 +290,7 @@ bot.on('message', async (msg) => {
                 history: history,
                 source: 'telegram',
             },
-            { timeout: 30000 }
+            { timeout: 90000 } // une question générale peut chercher sur le Web
         );
 
         const agentResponse = response.data;
@@ -310,11 +310,8 @@ bot.on('message', async (msg) => {
         }
         userHistories.set(chatId, history);
 
-        // Envoyer la réponse (avec le lien Claude si l'agent a escaladé)
-        const reply = agentResponse.escalation
-            ? `${agentResponse.message}\n\n👉 ${agentResponse.escalation.url}`
-            : agentResponse.message;
-        bot.sendMessage(chatId, reply);
+        // Envoyer la réponse 
+        bot.sendMessage(chatId, agentResponse.message);
 
         // Si des actions ont été exécutées, envoyer un résumé
         if (agentResponse.actionResults && agentResponse.actionResults.length > 0) {
