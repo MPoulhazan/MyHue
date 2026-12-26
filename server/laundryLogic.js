@@ -16,6 +16,13 @@ export const reminderDue = (state, now, cfg = DEFAULTS, someoneHome = true) => {
     return now - (state.remindedAt ?? state.closedAt) >= cfg.repeatMin * 60_000;
 };
 
+/** Un même passage dans l'entrée ne relance pas la lampe avant ce délai (le détecteur se répète). */
+export const LAMP_GAP_MS = 2 * 60_000;
+
+/** La lampe de l'entrée doit-elle le signaler ? Du premier rappel jusqu'à l'ouverture de la machine. */
+export const lampDue = (state, now, lastLampAt = 0, cfg = DEFAULTS) =>
+    Boolean(cfg.enabled) && state?.closedAt != null && (state.reminders || 0) >= 1 && now - lastLampAt >= LAMP_GAP_MS;
+
 const hm = (ms) => {
     const min = Math.round(ms / 60_000);
     const h = Math.floor(min / 60);

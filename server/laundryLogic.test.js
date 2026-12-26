@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { onDoor, reminderDue, reminderText, DEFAULTS } from './laundryLogic.js';
+import { onDoor, reminderDue, reminderText, lampDue, LAMP_GAP_MS, DEFAULTS } from './laundryLogic.js';
 
 const H = 3600_000;
 
@@ -30,4 +30,15 @@ test('porte ouverte ou rien de lancé : pas de rappel', () => {
 test('textes', () => {
     assert.match(reminderText({ closedAt: 0, reminders: 0 }, 2 * H + 15 * 60_000), /2 h15/);
     assert.match(reminderText({ closedAt: 0, reminders: 1 }, 5 * H), /Toujours/);
+});
+
+test('lampe de l’entrée : du premier rappel à l’ouverture, une fois par passage', () => {
+    const now = 10 * H;
+    const s = { closedAt: 0, reminders: 1 };
+    assert.equal(lampDue({ closedAt: 0, reminders: 0 }, now), false, 'pas avant le rappel');
+    assert.equal(lampDue(s, now), true);
+    assert.equal(lampDue(s, now, now - LAMP_GAP_MS + 1), false, 'même passage');
+    assert.equal(lampDue(s, now, now - LAMP_GAP_MS), true, 'passage suivant');
+    assert.equal(lampDue(onDoor(s, true, now), now), false, 'machine rouverte');
+    assert.equal(lampDue(s, now, 0, { ...DEFAULTS, enabled: false }), false);
 });

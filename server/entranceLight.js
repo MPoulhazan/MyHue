@@ -167,6 +167,28 @@ export const countMotion = (session = {}, now = Date.now()) => {
 export const startSession = (kind, now = Date.now()) =>
     kind === 'motion' ? { ...countMotion({}, now), long: true } : { motions: 0, long: false };
 
+/** Bleu des pulsations, si l'ampoule fait la couleur (la Hue White ne varie qu'en intensité). */
+export const PULSE_BLUE = [0.167, 0.04];
+const PULSE_FADE = 8; // fondu de 0,8 s
+
+/**
+ * Pulsations douces à partir de l'état relevé : { steps, restore }. Une lampe allumée ne s'éteint
+ * jamais, elle baisse et remonte ; éteinte, elle s'allume doucement puis se rééteint. Seul le
+ * premier ordre d'une lampe éteinte porte « on » : éteinte par quelqu'un entre-temps, elle le reste.
+ */
+export const pulsePlan = (before, color = false, count = 3) => {
+    const base = Math.max(1, before.bri ?? 254);
+    const other = base >= 100 ? Math.round(base * 0.25) : Math.min(254, base + 120);
+    const steps = [];
+    for (let i = 0; i < count; i++) steps.push({ bri: other, transitiontime: PULSE_FADE }, { bri: base, transitiontime: PULSE_FADE });
+    if (color) steps[0].xy = PULSE_BLUE;
+    if (!before.on) steps[0].on = true;
+    const restore = { bri: base, transitiontime: PULSE_FADE };
+    if (color && before.colormode === 'ct' && before.ct) restore.ct = before.ct;
+    else if (color && before.xy) restore.xy = before.xy;
+    return { steps, restore };
+};
+
 // --- Ampoule ---
 
 let bulb = null; // { id, color, ct: {min,max} | null }
@@ -224,7 +246,60 @@ const scheduleOff = (delayMs = currentDelayMs()) => {
     }, delayMs);
 };
 
+// Pulsations en cours : { cancelled, before, done }. Hors de la file « busy » : elles ne retardent
+// ni un passage ni l'interrupteur, qui les coupent.
+let pulse = null;
+const PULSE_STEP_MS = 900;
+const cancelPulse = () => {
+    const p = pulse;
+    if (p) p.cancelled = true;
+    pulse = null;
+    return p;
+};
+
+const playPulse = async (p) => {
+    const { data } = await hueClient.get(`/lights/${bulb.id}`);
+    if (p.cancelled || data.state?.reachable === false) return false;
+    p.before = data.state;
+    const { steps, restore } = pulsePlan(p.before, bulb.color);
+    if (bulb.color) circadian.markManual([bulb.id]);
+    try {
+        for (const s of steps) {
+            if (p.cancelled) return true;
+            await put(s);
+            await wait(PULSE_STEP_MS);
+        }
+    } finally {
+        if (!p.cancelled) {
+            await put(restore);
+            if (!p.before.on) {
+                if (bulb.color) await wait(400); // une lampe éteinte ne prend pas de couleur
+                if (!p.cancelled) await put({ on: false, transitiontime: 8 });
+            }
+        }
+    }
+    return true;
+};
+
+/** 3 pulsations douces puis retour à l'état d'avant. Renvoie false si rien n'a été montré. */
+export const softPulse = async () => {
+    if (pulse || alarmActive() || !hueBaseUrl) return false;
+    const p = { cancelled: false, before: null, done: null };
+    pulse = p;
+    p.done = withBulb(() => playPulse(p)).finally(() => {
+        if (pulse === p) pulse = null;
+    });
+    return p.done;
+};
+
+// Autre module prévenu à chaque mouvement dans l'entrée, une fois la lampe allumée (laundry.js)
+let motionListener = null;
+export const onMotion = (fn) => {
+    motionListener = fn;
+};
+
 const turnOff = async () => {
+    await pulse?.done?.catch(() => {}); // on laisse finir les pulsations, puis on éteint
     if (!owned || manualHold()) return;
     try {
         await withBulb(() => put({ on: false, transitiontime: 8 }));
@@ -285,6 +360,7 @@ const turnOn = async (source, kind) => {
     if (!builtins.allows('entrance.light', 'lamp')) return;
     try {
         await withBulb(async (b) => {
+            cancelPulse(); // l'éclairage passe avant le signal
             circadian.markManual([b.id]); // le circadien ne touche pas à son blanc
             const now = Date.now();
             const kinds = b.color ? await colorsFor(now) : alarmActive() ? ['alarm'] : [];
@@ -313,7 +389,7 @@ const turnOn = async (source, kind) => {
 const SWEEP_MS = 60_000;
 let sweepFailing = false;
 const sweep = async () => {
-    if (!config.enabled) return;
+    if (!config.enabled || pulse) return; // pulsations en cours : pas un allumage à la main
     if (manualHold()) return checkManualStillOn();
     if (!shouldSweep(Date.now(), lastTrigger.at, config.offAfterSec, owned)) return;
     try {
@@ -374,6 +450,9 @@ export const noteHueCommand = (path, body) => {
     if (!bulb || !body) return;
     const m = path.match(/^\/lights\/(\d+)\/state/);
     if (!m || m[1] !== bulb.id) return;
+    const p = cancelPulse();
+    // Allumée sans intensité pendant une pulsation : elle garderait celle de la pulsation
+    if (p?.before && body.on !== false && body.bri == null) setTimeout(() => put({ bri: p.before.bri, transitiontime: 4 }).catch(() => {}), 500);
     clearTimeout(offTimer);
     owned = null;
     offAt = null;
@@ -389,7 +468,8 @@ export const toggleByHand = (source = 'interrupteur') => {
     const run = () =>
         withBulb(async (b) => {
             const { data } = await hueClient.get(`/lights/${b.id}`);
-            const on = Boolean(data.state?.on) && data.state.reachable !== false;
+            const state = cancelPulse()?.before ?? data.state; // en pleine pulsation : l'état d'avant compte
+            const on = Boolean(state?.on) && state.reachable !== false;
             clearTimeout(offTimer);
             owned = null;
             offAt = null;
@@ -429,7 +509,7 @@ export const start = () => {
         const device = zigbeeService.getDevice(name);
         if (device?.state?.occupancy !== true || Date.now() - (device.lastSeen || 0) > 5000) return;
         const e = entranceMotion(device.ieeeAddr);
-        if (e && !sensorPause.isPaused(e.ieee)) trigger(e.name, 'motion');
+        if (e && !sensorPause.isPaused(e.ieee)) trigger(e.name, 'motion').then(() => motionListener?.(), () => {});
     });
     setInterval(() => {
         busy = busy.then(sweep, sweep);
@@ -512,6 +592,10 @@ export const update = (patch = {}) => {
 
 /** Essai depuis l'interface : allume comme si quelqu'un passait, ou montre une couleur. */
 export const test = async (kind) => {
+    if (kind === 'laundry') {
+        if (!(await softPulse())) throw new Error('Pulsations impossibles : lampe injoignable, déjà en cours, ou mode garde');
+        return getStatus();
+    }
     if (kind) {
         if (!COLORS[kind] && kind !== 'alarm') throw new Error('Couleur inconnue');
         await withBulb(async (b) => {

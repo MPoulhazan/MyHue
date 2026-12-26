@@ -1,7 +1,7 @@
 // node --test server/
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { inRange, sceneFor, shouldSweep, whiteState, pickEntrance, countMotion, startSession, switchedOn } from './entranceLight.js';
+import { inRange, sceneFor, shouldSweep, whiteState, pickEntrance, countMotion, startSession, switchedOn, pulsePlan, PULSE_BLUE } from './entranceLight.js';
 test('whiteState : kelvins en mireds bornés, pourcentage en 1-254', () => {
     assert.deepEqual(whiteState({ ct: 4000, bright: 100 }), { on: true, bri: 254, transitiontime: 3, ct: 250 });
     assert.equal(whiteState({ ct: 2000, bright: 50 }, { min: 153, max: 454 }).ct, 454);
@@ -66,4 +66,23 @@ test('switchedOn : vue éteinte puis allumée sans passage = rallumée exprès',
     assert.equal(switchedOn(null, true), false, 'pas encore vue (démarrage après panne) : on éteint');
     assert.equal(switchedOn(true, true), false);
     assert.equal(switchedOn(false, false), false);
+});
+
+test('pulsePlan : allumée, elle baisse sans s’éteindre et finit à son intensité', () => {
+    const { steps, restore } = pulsePlan({ on: true, bri: 254 });
+    assert.deepEqual(steps.map((s) => s.bri), [64, 254, 64, 254, 64, 254]);
+    assert.ok(steps.every((s) => !('on' in s) && !('xy' in s)), 'ampoule blanche : intensité seulement');
+    assert.equal(restore.bri, 254);
+});
+
+test('pulsePlan : éteinte, seul le premier ordre allume ; tamisée, elle monte', () => {
+    const off = pulsePlan({ on: false, bri: 254 }).steps;
+    assert.deepEqual(off.map((s) => s.on), [true, undefined, undefined, undefined, undefined, undefined]);
+    assert.equal(pulsePlan({ on: true, bri: 30 }).steps[0].bri, 150);
+});
+
+test('pulsePlan : ampoule couleur, en bleu puis retour à sa couleur', () => {
+    const { steps, restore } = pulsePlan({ on: true, bri: 200, colormode: 'ct', ct: 250, xy: [0.4, 0.4] }, true);
+    assert.deepEqual(steps[0].xy, PULSE_BLUE);
+    assert.equal(restore.ct, 250);
 });
