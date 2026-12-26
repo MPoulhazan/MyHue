@@ -1,0 +1,15 @@
+name: HyperHDR
+version: "22.0.0"
+slug: hyperhdr
+description: Synchronise les lampes Hue (zone Entertainment) avec l'image de l'Android TV
+url: https://github.com/awawa-dev/HyperHDR
+arch:
+  - amd64
+init: true
+startup: application
+boot: auto
+# Réseau de l'hôte : flux DTLS vers le pont Hue et réception de l'image de la télé (19400)
+host_network: true
+webui: "http://[HOST]:[PORT:8090]"
+ports:
+  8090/tcp: 8090
