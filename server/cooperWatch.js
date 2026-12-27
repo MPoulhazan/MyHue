@@ -2,6 +2,7 @@
  * Cooper vu par la caméra du salon (lot 4), seulement quand la maison est vide et la caméra
  * allumée (jamais quand quelqu'un est là).
  *
+ * La caméra qui tourne, ou qui regarde dehors, ne compte pas comme un mouvement.
  * Toutes les 10 s, une petite image (320 px) comparée à la précédente sur une grille de
  * luminosité. Si quelque chose a bougé (pas juste la lumière), une photo est montrée au modèle
  * de vision de Groq : « un chien ? où ? que fait-il ? » (au plus une question toutes les 90 s).
@@ -75,10 +76,13 @@ async function tick() {
     const v = camera.getView();
     // Maison vide et caméra allumée seulement
     if (presence.anyoneHome() !== false || !v.online || v.asleep !== false) { prevGrid = null; return; }
+    if (camera.motionIgnored()) { prevGrid = null; return; }
     ticking = true;
     try {
         const small = await camera.frame(320);
         if (!small) return;
+        // Tournée pendant qu'on attendait l'image
+        if (camera.motionIgnored()) { prevGrid = null; return; }
         const img = jpeg.decode(small, { useTArray: true, formatAsRGBA: true });
         const grid = grayGrid(img.data, img.width, img.height);
         const change = prevGrid ? classifyChange(changedFraction(prevGrid, grid)) : null;

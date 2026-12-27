@@ -31,7 +31,7 @@ import { deviceToken } from './xiaomiCloud.js';
 import { randomUUID } from 'crypto';
 import { synthesize } from './tts.js';
 import * as notifier from './notifier.js';
-import { videoStep, videoTrouble, VIDEO_RETRY_MS, onlineAfterCheck, isPrivate, cameraHome, wantedPower, MANUAL_WAKE_MS } from './cameraLogic.js';
+import { DEFAULT_SPOTS, PAN_MAX_STEPS, stepped, pathTo, spotAt, motionMuted, frontDue, videoStep, videoTrouble, VIDEO_RETRY_MS, onlineAfterCheck, isPrivate, cameraHome, wantedPower, MANUAL_WAKE_MS } from './cameraLogic.js';
 
 const STREAM = (process.env.CAMERA_STREAM || 'salon_cam').trim();
 const GO2RTC = (process.env.GO2RTC_URL || 'http://127.0.0.1:1984').replace(/\/$/, '');
@@ -135,7 +135,10 @@ async function setPower(on, why) {
         journal.log({ kind: 'system', title: on ? `Caméra du salon : réveillée (${why})` : `Caméra du salon : en veille (${why})`, data: { camera: on ? 'on' : 'off' } });
     }
     power = on ? 'on' : 'off';
-    if (!on) shot = null;
+    if (!on) {
+        shot = null;
+        setAt({ ...at(), pan: null }); // au réveil, rien ne garantit qu'elle regarde encore au même endroit
+    }
     bus.emit('camera', { online: Boolean(health?.online), power });
     if (on) verifyVideo(token).then((ok) => { if (!ok) return checkVideo(); }).catch(() => {});
 }
@@ -298,6 +301,8 @@ export const getView = () => ({
     checkedAt,
     since: changedAt,
     lastShotAt: shot?.at ?? null,
+    spot: spotAt(at(), spots()),
+    turning,
 });
 
 /**
@@ -391,17 +396,112 @@ export async function frame(width = 320) {
 // ── Tourner la caméra (moteur pan/tilt, commande miIO locale) ─────────────────
 const MOTOR = { left: 1, right: 2, up: 3, down: 4 };
 
+const HELLO_REUSE_MS = 20_000;
+const spots = () => ({ ...DEFAULT_SPOTS, ...config.spots });
+const at = () => config.at || { pan: null, tilt: 0 };
+const setAt = (next) => { config.at = next; save(); };
+let turning = false;
+let turnedAt = 0;
+let travel = 0; // un nouveau geste arrête le trajet en cours
+let motorQueue = Promise.resolve();
+let hi = null; // dernier « bonjour » de la caméra
+
+/** Un pas du moteur → true, ou false si la butée est atteinte. */
+async function step(token, dir) {
+    if (!hi || hi.ip !== device.ip || Date.now() - hi.at > HELLO_REUSE_MS) {
+        const h = await miio.hello(device.ip);
+        if (!h) throw Object.assign(new Error('la caméra ne répond pas'), { status: 503 });
+        hi = { ...h, ip: device.ip };
+    }
+    turnedAt = Date.now();
+    try {
+        await miio.call(device.ip, token, 'set_motor', { operation: MOTOR[dir] }, 4_000, hi);
+        config.at = stepped(at(), dir);
+        return true;
+    } catch (err) {
+        if (/overflow/i.test(err.message)) {
+            config.at = stepped(at(), dir, true);
+            return false;
+        }
+        // Pas fait ou pas ? On ne sait plus où elle est : la prochaine position passera par la butée
+        hi = null;
+        config.at = { ...at(), pan: null };
+        throw Object.assign(new Error('la caméra ne répond pas'), { status: 503 });
+    } finally {
+        turnedAt = Date.now();
+    }
+}
+
+/** Les gestes du moteur passent un par un. */
+function withMotor(job) {
+    const run = motorQueue.then(async () => {
+        const blocked = talkBlocked();
+        if (blocked) throw Object.assign(new Error(blocked), { status: 409 });
+        const token = await ensureToken();
+        if (!token || !device.ip) throw Object.assign(new Error('clé locale manquante'), { status: 503 });
+        turning = true;
+        try {
+            return await job(token);
+        } finally {
+            turning = false;
+            save();
+        }
+    });
+    motorQueue = run.catch(() => {});
+    return run;
+}
+
 /** Un pas dans une direction : 'left' | 'right' | 'up' | 'down'. */
 export async function move(dir) {
-    const op = MOTOR[dir];
-    if (!op) throw Object.assign(new Error('direction inconnue'), { status: 400 });
-    const blocked = talkBlocked();
-    if (blocked) throw Object.assign(new Error(blocked), { status: 409 });
-    const token = await ensureToken();
-    if (!token || !device.ip) throw Object.assign(new Error('clé locale manquante'), { status: 503 });
-    const out = await miio.call(device.ip, token, 'set_motor', { operation: op });
-    return { ok: true, out };
+    if (!Object.hasOwn(MOTOR, dir)) throw Object.assign(new Error('direction inconnue'), { status: 400 });
+    travel++;
+    return withMotor(async (token) => ({ ok: true, end: !(await step(token, dir)) }));
 }
+
+/**
+ * Tourne d'un coup vers 'front' (le salon) ou 'back' (dehors). Position inconnue, ou déjà censée
+ * y être (on appuie parce que la vue est décalée) : on va d'abord en butée à droite pour se recaler.
+ */
+export async function goTo(name) {
+    if (!Object.hasOwn(DEFAULT_SPOTS, name)) throw Object.assign(new Error('position inconnue'), { status: 400 });
+    const mine = ++travel;
+    return withMotor(async (token) => {
+        if (mine !== travel) return getView();
+        const target = spots()[name];
+        if (at().pan === null || spotAt(at(), spots()) === name) {
+            let n = 0;
+            while (mine === travel && await step(token, 'right')) {
+                if (++n >= PAN_MAX_STEPS) throw Object.assign(new Error('la caméra ne trouve pas sa butée'), { status: 503 });
+            }
+        }
+        if (mine === travel) {
+            for (const dir of pathTo(at(), target)) {
+                if (mine !== travel) break;
+                await step(token, dir);
+            }
+        }
+        return getView();
+    }).then((v) => ({ ...v, turning }));
+}
+
+/** « En face, c'est ici » : la vue du moment devient la position. */
+export function saveSpot(name) {
+    if (!Object.hasOwn(DEFAULT_SPOTS, name)) throw Object.assign(new Error('position inconnue'), { status: 400 });
+    if (turning) throw Object.assign(new Error('attends que la caméra ait fini de tourner'), { status: 409 });
+    if (at().pan === null) throw Object.assign(new Error('appuie d’abord sur « En face » pour que MyHue retrouve ses repères'), { status: 409 });
+    const other = name === 'front' ? 'back' : 'front';
+    if (spots()[other].pan === at().pan) throw Object.assign(new Error('c’est déjà l’autre position'), { status: 409 });
+    config.spots = { ...spots(), [name]: { ...at() } };
+    save();
+    return getView();
+}
+
+/** Ce qui bouge à l'image ne compte pas : elle tourne, vient de tourner, ou regarde dehors. */
+export const motionIgnored = (now = Date.now()) => motionMuted({ turning, turnedAt, at: at(), spots: spots() }, now);
+
+const faceFront = (why) => goTo('front')
+    .then(() => journal.log({ kind: 'system', title: `Caméra du salon : revenue en face (${why})`, data: { camera: 'front' } }))
+    .catch((err) => console.warn('[Caméra] Retour en face :', err.message));
 
 // ── Parler à Cooper : un son joué par le haut-parleur de la caméra ─────────────
 // go2rtc va chercher le son chez MyHue (adresse locale à usage unique) et le convertit
@@ -493,6 +593,12 @@ export function start() {
         if (!now) { wakeUntil = null; clearTimeout(wakeTimer); }
         reconcile().catch(() => {});
     }, 60_000);
+    // Maison vide : la caméra laissée vers la fenêtre revient surveiller le salon, tout de suite en cas d'alerte
+    setInterval(() => {
+        const watching = Boolean(health?.online) && power === 'on';
+        if (frontDue({ turning, turnedAt, at: at(), spots: spots(), anyoneHome: presence.anyoneHome(), watching }, Date.now())) faceFront('maison vide');
+    }, 30_000);
+    bus.on('guard-alert', () => { if (power === 'on' && at().pan !== null && spotAt(at(), spots()) !== 'front') faceFront('alerte'); });
     bus.on('presence', (e) => {
         if (e?.anyoneHome === true) {
             // Retour : la coupure à la main et le réveil à la demande s'arrêtent là

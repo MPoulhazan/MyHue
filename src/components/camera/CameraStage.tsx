@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import axios from 'axios';
 import { Icon } from '../Icon';
+import { cameraPoll } from '../home/widgets/polls';
+import type { CameraView } from './CameraCard';
 import { DOUBLE_TAP_ZOOM, NO_ZOOM, panView, pinchView, zoomAt, zoomLabel, type ZoomView } from './cameraZoom';
 
 type Mode = 'connecting' | 'video' | 'photos' | 'error';
@@ -23,19 +25,20 @@ const ARROWS: { dir: Dir; label: string; d: string }[] = [
 
 /** Croix de flèches posée sur l'image : chaque toucher tourne la caméra d'un pas. */
 function CameraPad() {
-    const busy = useRef(false);
+    // Des appuis rapides s'ajoutent (le Pi les fait à la suite) ; 6 d'avance au plus
+    const waiting = useRef(0);
     const [error, setError] = useState<string | null>(null);
     const move = async (dir: Dir) => {
-        if (busy.current) return;
-        busy.current = true;
+        if (waiting.current >= 6) return;
+        waiting.current++;
         try {
             await axios.post('/api/camera/move', { dir });
             setError(null);
         } catch (e) {
             setError(axios.isAxiosError(e) ? (e.response?.data as { error?: string })?.error || 'pas de réponse' : 'pas de réponse');
         } finally {
-            // Le moteur met un instant à faire son pas
-            setTimeout(() => { busy.current = false; }, 350);
+            waiting.current--;
+            if (!waiting.current) cameraPoll.load();
         }
     };
     return (
@@ -47,6 +50,40 @@ function CameraPad() {
             ))}
             {error && <span className="camera-pad-error">{error}</span>}
         </div>
+    );
+}
+
+const SPOTS = [{ id: 'front', label: 'En face' }, { id: 'back', label: 'Derrière' }] as const;
+
+/** « En face » (le salon) et « Derrière » (dehors) : la caméra y va d'un coup. */
+function CameraSpots() {
+    const view = cameraPoll.use();
+    const [going, setGoing] = useState<string | null>(null);
+    const [error, setError] = useState<string | null>(null);
+    const go = async (id: 'front' | 'back') => {
+        setGoing(id);
+        setError(null);
+        try {
+            const { data } = await axios.post<CameraView>('/api/camera/position', { go: id });
+            cameraPoll.publish(data);
+        } catch (e) {
+            setError(errorText(e));
+        } finally {
+            setGoing((g) => (g === id ? null : g));
+        }
+    };
+    return (
+        <>
+            <div className="camera-spots" role="group" aria-label="Position de la caméra">
+                {SPOTS.map((s) => (
+                    <button key={s.id} type="button" className={`camera-btn${!going && view?.spot === s.id ? ' on' : ''}`}
+                        aria-pressed={!going && view?.spot === s.id} aria-busy={going === s.id} onClick={() => go(s.id)}>
+                        {going === s.id ? 'Elle tourne…' : s.label}
+                    </button>
+                ))}
+            </div>
+            {error && <p className="wcard-line camera-note bad" role="alert">{error}</p>}
+        </>
     );
 }
 
@@ -187,6 +224,7 @@ export function CameraStage({ onLive, onCaptured }: { onLive?: (live: boolean) =
                 {mode === 'connecting' && <span className="camera-stage-note">Connexion à la caméra…</span>}
                 {mode === 'error' && <span className="camera-stage-note">La caméra ne répond pas. Elle est peut-être débranchée.</span>}
             </ZoomStage>
+            {live && <CameraSpots />}
             {mode === 'photos' && photo && <p className="wcard-line camera-note">Cet écran ne lit pas la vidéo de la caméra : une image toutes les 2 s.</p>}
         </div>
     );

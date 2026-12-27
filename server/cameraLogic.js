@@ -193,6 +193,42 @@ export function motionClipDue({ enabled = true, anyoneHome = null, online = fals
     return true;
 }
 
+// ── Positions (« En face », « Derrière ») ──
+// Le moteur ne connaît que des pas (≈ 9°). Position = nombre de pas à gauche de la butée de droite :
+// en butée, la caméra répond « right overflow », ce qui donne un repère sûr.
+export const DEFAULT_SPOTS = { front: { pan: 23, tilt: 0 }, back: { pan: 36, tilt: 0 } }; // mesuré le 2026-12-27
+export const PAN_MAX_STEPS = 60; // plus que la course entière : au-delà, la butée ne répond pas
+export const TURN_MUTE_MS = 8_000; // l'image finit de bouger, et celle de go2rtc a un peu de retard
+export const FRONT_AFTER_MS = 10 * 60_000; // maison vide : retour vers le salon
+
+/** Position après un pas accepté, ou après une butée ; pan null = inconnue. */
+export function stepped({ pan = null, tilt = 0 }, dir, overflow = false) {
+    if (dir === 'right') return { pan: overflow ? 0 : pan === null ? null : Math.max(0, pan - 1), tilt };
+    if (dir === 'left') return { pan: overflow || pan === null ? null : pan + 1, tilt }; // butée de gauche : des pas s'y perdent
+    if (overflow) return { pan, tilt };
+    return { pan, tilt: tilt + (dir === 'up' ? 1 : -1) };
+}
+
+/** Les pas pour aller d'une position connue à une autre : ['left', 'left', 'up'…]. */
+export function pathTo(from, to) {
+    const pan = to.pan - from.pan;
+    const tilt = (to.tilt || 0) - (from.tilt || 0);
+    return [...Array(Math.abs(pan)).fill(pan > 0 ? 'left' : 'right'), ...Array(Math.abs(tilt)).fill(tilt > 0 ? 'up' : 'down')];
+}
+
+/** 'front' | 'back' si la caméra est à une position enregistrée, sinon null. */
+export const spotAt = (at, spots) => ['front', 'back'].find((k) => at.pan !== null && at.pan === spots[k].pan && at.tilt === spots[k].tilt) || null;
+
+/** Elle regarde plutôt dehors que le salon : ce qui y bouge n'est pas une intrusion. */
+export const facesBack = (at, spots) => at.pan !== null && Math.abs(at.pan - spots.back.pan) < Math.abs(at.pan - spots.front.pan);
+
+/** La caméra tourne, vient de tourner ou regarde dehors : ce qui bouge à l'image ne compte pas. */
+export const motionMuted = ({ turning, turnedAt, at, spots }, now) => turning || now - (turnedAt || 0) < TURN_MUTE_MS || facesBack(at, spots);
+
+/** Maison vide et caméra laissée ailleurs que vers le salon depuis 10 min : elle y retourne. */
+export const frontDue = ({ turning, turnedAt, at, spots, anyoneHome, watching }, now) =>
+    anyoneHome === false && watching && !turning && at.pan !== null && spotAt(at, spots) !== 'front' && now - (turnedAt || 0) >= FRONT_AFTER_MS;
+
 /** Ce que la vision a vu : 'person' passe avant 'cooper' ; 'motion' si rien de reconnu. */
 export function motionLabel(seen) {
     if (seen?.person) return 'person';

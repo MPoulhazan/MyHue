@@ -35,12 +35,13 @@ let nextId = Math.floor(Math.random() * 9000) + 1000;
 /**
  * Envoie une commande miIO et rend son `result`.
  * @param token clé locale (32 hex)
+ * @param known « bonjour » récent (hello), pour enchaîner des commandes sans le redemander
  */
-export async function call(ip, token, method, params = [], timeoutMs = 4_000) {
+export async function call(ip, token, method, params = [], timeoutMs = 4_000, known = null) {
     const tok = Buffer.from(token, 'hex');
     const key = md5(tok);
     const iv = md5(key, tok);
-    const hi = await hello(ip, 2_000);
+    const hi = known || await hello(ip, 2_000);
     if (!hi) throw new Error('appareil injoignable');
 
     const id = nextId++;

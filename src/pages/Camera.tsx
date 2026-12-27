@@ -30,6 +30,16 @@ function CameraSettings({ view, onTested }: { view: CameraView; onTested: () => 
     };
     const [note, setNote] = useState<string | null>(null);
     const awake = view.online && view.asleep === false;
+    const saveSpot = async (spot: 'front' | 'back') => {
+        setNote(null);
+        try {
+            const { data } = await axios.post<CameraView>('/api/camera/position', { save: spot });
+            cameraPoll.publish(data);
+            setNote(`La vue actuelle est maintenant « ${spot === 'front' ? 'En face' : 'Derrière'} ».`);
+        } catch (e) {
+            setNote(errorOf(e, 'Position pas enregistrée'));
+        }
+    };
     const test = async () => {
         setNote(null);
         try {
@@ -73,7 +83,18 @@ function CameraSettings({ view, onTested }: { view: CameraView; onTested: () => 
                 <button type="button" className={`camera-toggle ${view.motionClips ? 'on' : ''}`} role="switch" aria-checked={view.motionClips}
                     aria-label="Clips sur mouvement, maison vide" disabled={busy} onClick={() => toggle({ motionClips: !view.motionClips })}><i /></button>
             </div>
+            {awake && (
+                <div className="camera-save-spot">
+                    <b>La vue actuelle devient…</b>
+                    <div className="camera-spots">
+                        <button type="button" className="camera-btn" onClick={() => saveSpot('front')}>En face</button>
+                        <button type="button" className="camera-btn" onClick={() => saveSpot('back')}>Derrière</button>
+                    </div>
+                </div>
+            )}
             <ul className="camera-facts">
+                <li>Maison vide, tournée ailleurs que « En face », elle y revient au bout de 10 min, ou tout de suite en cas d’alerte.</li>
+                <li>Tourner la caméra ne compte pas comme un mouvement, ni ce qui bouge dehors quand elle regarde « Derrière ». Vue décalée ? Touche de nouveau « En face » : elle se recale.</li>
                 <li>Débranchée, elle disparaît de l’accueil et revient toute seule (vérifié toutes les 5 min).</li>
                 <li>Réveillée pendant que vous êtes là, elle se rendort au bout de 10 min.</li>
                 <li>Alerte (porte ou mouvement pendant la garde, fumée, fuite) : si elle veille, deux photos et un clip de 15 s partent sur Telegram. En veille, rien.</li>

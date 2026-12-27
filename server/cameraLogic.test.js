@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { videoStep, videoTrouble, VIDEO_RESTART_GAP_MS, onlineAfterCheck, isPrivate, cameraRelevance, wantedPower, cameraCommand, OFFLINE_AFTER_MS, expiredClips, dailyPhotoDue, alertReason, CLIP_KEEP_MS } from './cameraLogic.js';
+import { DEFAULT_SPOTS, stepped, pathTo, spotAt, facesBack, motionMuted, frontDue, TURN_MUTE_MS, FRONT_AFTER_MS, videoStep, videoTrouble, VIDEO_RESTART_GAP_MS, onlineAfterCheck, isPrivate, cameraRelevance, wantedPower, cameraCommand, OFFLINE_AFTER_MS, expiredClips, dailyPhotoDue, alertReason, CLIP_KEEP_MS } from './cameraLogic.js';
 
 test('onlineAfterCheck : une réponse = en ligne', () => {
     assert.deepEqual(onlineAfterCheck(null, true, 1000), { online: true, misses: 0, lastSeen: 1000 });
@@ -241,4 +241,60 @@ test('videoTrouble : session refusée, réseau, autre', () => {
 
 test('cameraRelevance : allumée sans image = on le dit', () => {
     assert.match(cameraRelevance({ enabled: true, online: true, private: false, asleep: false, videoDown: true }).summary, /sans image/);
+});
+
+const { front, back } = DEFAULT_SPOTS;
+
+test('stepped : compte les pas, la butée de droite remet à zéro, celle de gauche fait perdre le compte', () => {
+    assert.deepEqual(stepped(front, 'left'), { pan: 24, tilt: 0 });
+    assert.deepEqual(stepped(front, 'right'), { pan: 22, tilt: 0 });
+    assert.deepEqual(stepped({ pan: null, tilt: 1 }, 'right', true), { pan: 0, tilt: 1 });
+    assert.equal(stepped({ pan: 0, tilt: 0 }, 'right').pan, 0);
+    assert.equal(stepped({ pan: 47, tilt: 0 }, 'left', true).pan, null);
+    assert.equal(stepped({ pan: null, tilt: 0 }, 'left').pan, null);
+    assert.equal(stepped(front, 'up').tilt, 1);
+    assert.equal(stepped(front, 'up', true).tilt, 0);
+});
+
+test('pathTo : aller-retour, et la hauteur est remise', () => {
+    assert.deepEqual(pathTo(front, back), Array(13).fill('left'));
+    assert.deepEqual(pathTo(back, front), Array(13).fill('right'));
+    assert.deepEqual(pathTo({ pan: 22, tilt: 2 }, front), ['left', 'down', 'down']);
+    assert.deepEqual(pathTo(front, front), []);
+    let at = { pan: 5, tilt: -1 };
+    for (const d of pathTo(at, back)) at = stepped(at, d);
+    assert.deepEqual(at, back);
+});
+
+test('spotAt et facesBack', () => {
+    assert.equal(spotAt(front, DEFAULT_SPOTS), 'front');
+    assert.equal(spotAt(back, DEFAULT_SPOTS), 'back');
+    assert.equal(spotAt({ pan: 24, tilt: 0 }, DEFAULT_SPOTS), null);
+    assert.equal(spotAt({ pan: null, tilt: 0 }, DEFAULT_SPOTS), null);
+    assert.equal(facesBack({ pan: 34, tilt: 0 }, DEFAULT_SPOTS), true);
+    assert.equal(facesBack({ pan: 25, tilt: 0 }, DEFAULT_SPOTS), false);
+    assert.equal(facesBack({ pan: null, tilt: 0 }, DEFAULT_SPOTS), false);
+});
+
+test('motionMuted : pendant et juste après un geste, et dehors ; jamais une fois posée sur le salon', () => {
+    const base = { turning: false, turnedAt: 0, at: front, spots: DEFAULT_SPOTS };
+    const now = 1_000_000;
+    assert.equal(motionMuted(base, now), false);
+    assert.equal(motionMuted({ ...base, turning: true }, now), true);
+    assert.equal(motionMuted({ ...base, turnedAt: now - TURN_MUTE_MS + 1 }, now), true);
+    assert.equal(motionMuted({ ...base, turnedAt: now - TURN_MUTE_MS }, now), false);
+    assert.equal(motionMuted({ ...base, at: back }, now), true);
+    assert.equal(motionMuted({ ...base, at: { pan: null, tilt: 0 } }, now), false);
+});
+
+test('frontDue : maison vide seulement, 10 min après le dernier geste', () => {
+    const now = 10_000_000;
+    const base = { turning: false, turnedAt: now - FRONT_AFTER_MS, at: back, spots: DEFAULT_SPOTS, anyoneHome: false, watching: true };
+    assert.equal(frontDue(base, now), true);
+    assert.equal(frontDue({ ...base, turnedAt: now - FRONT_AFTER_MS + 1 }, now), false);
+    assert.equal(frontDue({ ...base, at: front }, now), false);
+    assert.equal(frontDue({ ...base, anyoneHome: true }, now), false);
+    assert.equal(frontDue({ ...base, anyoneHome: null }, now), false);
+    assert.equal(frontDue({ ...base, watching: false }, now), false);
+    assert.equal(frontDue({ ...base, at: { pan: null, tilt: 0 } }, now), false);
 });

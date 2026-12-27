@@ -34,6 +34,9 @@ export interface CameraView {
     checkedAt: number | null;
     since: number | null;
     lastShotAt: number | null;
+    /** Position enregistrée où elle se trouve : 'front' (le salon), 'back' (dehors) */
+    spot?: 'front' | 'back' | null;
+    turning?: boolean;
 }
 
 const PHOTO_EVERY_MS = 2 * 60_000;

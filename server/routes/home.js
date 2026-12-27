@@ -379,6 +379,15 @@ router.post('/api/camera/move', async (req, res) => {
     }
 });
 
+// Positions : { go: 'front' | 'back' } y va d'un coup, { save: 'front' | 'back' } retient la vue du moment
+router.post('/api/camera/position', async (req, res) => {
+    try {
+        res.json(req.body?.save ? camera.saveSpot(String(req.body.save)) : await camera.goTo(String(req.body?.go || '')));
+    } catch (err) {
+        res.status(err.status || 500).json({ error: err.message });
+    }
+});
+
 // Parler à Cooper : un son enregistré (corps brut) ou une phrase ({ text }) joué au salon
 router.post('/api/camera/talk', express.raw({ type: ['audio/*', 'video/webm', 'application/octet-stream'], limit: '8mb' }), async (req, res) => {
     try {
