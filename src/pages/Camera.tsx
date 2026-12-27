@@ -93,16 +93,19 @@ function CameraSettings({ view, onTested }: { view: CameraView; onTested: () => 
                     </div>
                 </div>
             )}
-            <ul className="camera-facts">
-                <li>Maison vide, tournée ailleurs que « En face », elle y revient au bout de 10 min, ou tout de suite en cas d’alerte.</li>
-                <li>Tourner la caméra ne compte pas comme un mouvement, ni ce qui bouge dehors quand elle regarde « Derrière ». Vue décalée ? Touche de nouveau le bouton « En face » sous l’image : elle se recale.</li>
-                <li>Débranchée, elle disparaît de l’accueil et revient toute seule (vérifié toutes les 5 min).</li>
-                <li>Réveillée pendant que vous êtes là, elle se rendort au bout de 10 min.</li>
-                <li>Alerte (porte ou mouvement pendant la garde, fumée, fuite) : si elle veille, deux photos et un clip de 15 s partent sur Telegram. En veille, rien.</li>
-                <li>Clips sur mouvement : jamais quand quelqu’un est là, au plus 60 par jour, 1 min de calme entre deux (5 min si c’était Cooper), et pas plus de 2 Go en tout.</li>
-                <li>Photos et clips sont effacés au bout de 7 jours, sauf ceux marqués « Garder ».</li>
-                <li>À la voix : « prends une photo du salon », « coupe la caméra », « rallume la caméra », « la caméra est allumée ? ».</li>
-            </ul>
+            <details className="camera-help">
+                <summary><Icon name="chevron" size={18} strokeWidth={2} /> Comment ça marche</summary>
+                <ul className="camera-facts">
+                    <li>Maison vide, tournée ailleurs que « En face », elle y revient au bout de 10 min, ou tout de suite en cas d’alerte.</li>
+                    <li>Tourner la caméra ne compte pas comme un mouvement, ni ce qui bouge dehors quand elle regarde « Derrière ». Vue décalée ? Touche de nouveau le bouton « En face » sous l’image : elle se recale.</li>
+                    <li>Débranchée, elle disparaît de l’accueil et revient toute seule (vérifié toutes les 5 min).</li>
+                    <li>Réveillée pendant que vous êtes là, elle se rendort au bout de 10 min.</li>
+                    <li>Alerte (porte ou mouvement pendant la garde, fumée, fuite) : si elle veille, deux photos et un clip de 15 s partent sur Telegram. En veille, rien.</li>
+                    <li>Clips sur mouvement : jamais quand quelqu’un est là, au plus 60 par jour, 1 min de calme entre deux (5 min si c’était Cooper), et pas plus de 2 Go en tout.</li>
+                    <li>Photos et clips sont effacés au bout de 7 jours, sauf ceux marqués « Garder ».</li>
+                    <li>À la voix : « prends une photo du salon », « coupe la caméra », « rallume la caméra », « la caméra est allumée ? ».</li>
+                </ul>
+            </details>
             {awake && <button type="button" className="camera-btn camera-test" onClick={test}><Icon name="bolt" size={18} strokeWidth={2} /> Faire un essai d’alerte</button>}
             {(error || note) && <p className="wcard-line camera-note">{error || note}</p>}
         </section>

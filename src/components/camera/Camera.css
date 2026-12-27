@@ -44,6 +44,14 @@
 .camera-toggle.on { background: #2f3a1a; }
 .camera-toggle.on i { transform: translateX(20px); background: var(--h-accent); }
 .camera-toggle:disabled { opacity: 0.6; }
+/* Les règles de la caméra : repliées, on ne les lit pas tous les jours */
+.camera-help summary {
+    display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding-right: 8px; cursor: pointer;
+    color: var(--h-muted); font-size: 14px; font-weight: 600; list-style: none;
+}
+.camera-help summary::-webkit-details-marker { display: none; }
+.camera-help summary svg { transition: transform 0.15s; }
+.camera-help[open] summary svg { transform: rotate(90deg); }
 .camera-facts { margin: 0; padding-left: 18px; display: grid; gap: 6px; color: var(--h-muted); font-size: 14px; line-height: 1.4; }
 
 .camera-settings h3 { margin: 4px 0 0; font-size: 15px; color: var(--h-text); }
