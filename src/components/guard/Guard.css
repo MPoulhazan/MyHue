@@ -9,6 +9,9 @@
 .guard-sim { display: flex; gap: 10px; align-items: center; font-size: 14px; color: var(--h-muted); min-height: 44px; cursor: pointer; }
 .guard-sim input { width: 20px; height: 20px; accent-color: var(--h-accent); }
 
+.guard-end { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 14px; color: var(--h-muted); }
+.guard-end input { min-height: 44px; padding: 0 12px; border: none; border-radius: 14px; background: var(--h-surface-2); color: inherit; font: inherit; color-scheme: dark; }
+
 .guard-actions { display: flex; gap: 10px; flex-wrap: wrap; }
 .guard-btn { min-height: 44px; padding: 0 20px; border: none; border-radius: 999px; background: var(--h-surface-2); color: inherit; font-size: 15px; font-weight: 700; cursor: pointer; }
 .guard-btn.stop { background: var(--guard-red); color: #2a0d0a; }

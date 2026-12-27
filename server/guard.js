@@ -8,6 +8,10 @@
  * salle à manger un moment, tout éteint vers 23 h), à des heures qui changent chaque soir.
  * La maison vide (away.js) lance la simulation seule après 12 h de porte fermée, et arme
  * le mode vacances après 24 h ; ce mode-là se coupe tout seul quand un téléphone revient sur le Wi-Fi.
+ *
+ * « Vacances jusqu'au… » : début programmé (startAt, attend que la maison soit vide) et fin programmée
+ * (until, Telegram avec « Prolonger »). Le mode vacances mis à la main se coupe aussi au retour d'un
+ * téléphone, une fois la maison vue vide. Activé avec quelqu'un à la maison : 10 min pour sortir.
  */
 import { readFileSync, writeFileSync, existsSync } from 'fs';
 import { dataFile } from './dataDir.js';
@@ -18,6 +22,7 @@ import * as sensorRegistry from './sensorRegistry.js';
 import * as journal from './journal.js';
 import * as notifier from './notifier.js';
 import * as entranceLight from './entranceLight.js';
+import * as presence from './presence.js';
 import { hueClient, hueBaseUrl } from './hue.js';
 import { planSimDay, roomsOnAt, fallbackSunset } from './awayLogic.js';
 
@@ -25,6 +30,9 @@ const FILE = dataFile('guard.json');
 const TZ = process.env.TZ || 'America/Toronto';
 const SENSOR_COOLDOWN_MS = 3 * 60_000; // une alerte par capteur toutes les 3 min au plus
 const TICK_MS = 30_000;
+const EXIT_DELAY_MS = 10 * 60_000; // activé avant de sortir : la porte qu'on ouvre en partant n'alerte pas
+const EXTEND_MS = 2 * 3600_000;
+const MAX_AHEAD_MS = 90 * 24 * 3600_000;
 export const MODES = ['alarm', 'vacation'];
 const LABEL = { alarm: 'Mode alarme', vacation: 'Mode vacances' };
 
@@ -38,6 +46,11 @@ const DEFAULTS = {
     simDay: null, // { date, plan: { onAt, offAt, rooms }, applied: ['salon', …] }
     autoSim: false, // simulation lancée par la maison vide (12 h), sans alarme
     auto: false, // mode armé par la maison vide (24 h) : se coupe au retour d'un téléphone
+    until: null, // fin programmée du mode en cours
+    exitUntil: null, // pas d'alerte avant cette heure (le temps de sortir)
+    sawEmpty: false, // maison vue vide depuis l'activation : le prochain téléphone est un retour
+    planned: null, // { mode, at, until, by, waiting } : activation programmée
+    holdAuto: false, // fin programmée passée : pas de réarmement automatique avant un retour
 };
 
 let config = { ...DEFAULTS };
@@ -94,6 +107,41 @@ export const pickMinute = (from, to, rand = Math.random()) => {
     return a + Math.floor(rand * Math.max(1, b - a));
 };
 
+/** Date reçue de l'écran ou de l'API (ms ou ISO) → ms, ou null. Refuse le passé et l'illisible. */
+export const parseWhen = (value, now = Date.now()) => {
+    if (value === null || value === '') return null;
+    const ts = typeof value === 'number' ? value : Date.parse(value);
+    if (!Number.isFinite(ts)) throw new Error('Date illisible');
+    if (ts <= now) throw new Error('Cette date est déjà passée');
+    if (ts > now + MAX_AHEAD_MS) throw new Error('Date trop lointaine (90 jours au plus)');
+    return ts;
+};
+
+/**
+ * Que faire maintenant ? 'expire' (fin programmée), 'return' (un téléphone est revenu),
+ * 'empty' (maison vue vide pour la première fois), 'start' / 'wait' (activation programmée,
+ * qui attend que la maison soit vide), 'drop' (activation dont la fin est déjà passée), ou null.
+ * anyoneHome : true, false, ou null si on ne sait pas.
+ */
+export const guardStep = ({ mode, auto, until, sawEmpty, planned }, anyoneHome, now) => {
+    if (mode) {
+        if (until && now >= until) return 'expire';
+        if (anyoneHome === true && (auto || (mode === 'vacation' && sawEmpty))) return 'return';
+        if (anyoneHome === false && !sawEmpty) return 'empty';
+        return null;
+    }
+    if (!planned || now < planned.at) return null;
+    if (planned.until && now >= planned.until) return 'drop';
+    if (anyoneHome === true) return planned.waiting ? null : 'wait';
+    return 'start';
+};
+
+/** « mardi 29 décembre à 17 h 00 » */
+export const whenText = (ts) => {
+    const d = new Date(ts).toLocaleDateString('fr-CA', { timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long' });
+    return `${d} à ${hm(localParts(ts).min)}`;
+};
+
 const localParts = (ts) => {
     const d = new Date(ts);
     const date = d.toLocaleDateString('en-CA', { timeZone: TZ });
@@ -104,10 +152,11 @@ const hm = (min) => `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, '0
 
 /** Phrase de statut pour la voix et Telegram. */
 export const guardSpeech = (view) => {
+    if (!view.mode && view.planned) return `${LABEL[view.planned.mode]} programmé pour ${whenText(view.planned.at)}.`;
     if (!view.mode) return 'Le mode alarme et le mode vacances sont désactivés.';
     const n = view.events.length;
     const alerts = n ? ` ${n} alerte${n > 1 ? 's' : ''} depuis.` : ' Rien à signaler depuis.';
-    return `${LABEL[view.mode]} activé.${alerts}`;
+    return `${LABEL[view.mode]} activé${view.until ? ` jusqu’au ${whenText(view.until)}` : ''}.${alerts}`;
 };
 
 // --- Mode ---
@@ -121,6 +170,9 @@ export const getView = () => ({
     sim: config.sim,
     auto: config.auto,
     autoSim: config.autoSim,
+    until: config.until,
+    exitUntil: config.exitUntil && config.exitUntil > Date.now() ? config.exitUntil : null,
+    planned: config.planned && { mode: config.planned.mode, at: config.planned.at, until: config.planned.until },
     pausedSensors: sensorPause.list(), // capteurs qui ne déclencheront pas d'alerte
     simToday: simActive() && config.simDay?.plan
         ? { onAt: config.simDay.plan.onAt, offAt: config.simDay.plan.offAt, lit: config.simDay.applied.length > 0, rooms: config.simDay.plan.rooms }
@@ -131,10 +183,23 @@ function simActive() {
     return (config.mode === 'vacation' && config.simulate) || config.autoSim;
 }
 
-export const setMode = async (mode, by = 'écran', { auto = false, silent = true } = {}) => {
+export const setMode = async (mode, by = 'écran', { auto = false, silent = true, until, notify = true } = {}) => {
     if (mode !== null && !MODES.includes(mode)) throw new Error('Mode inconnu (alarm, vacation ou null)');
     const before = config.mode;
-    if (before === mode) return getView();
+    // Activé avant l'heure prévue (Telegram, voix) : la fin programmée reste valable
+    const inherited = config.planned?.mode === mode && config.planned.until > Date.now() ? config.planned.until : undefined;
+    const end = until === undefined ? inherited : parseWhen(until);
+    config.planned = null; // un choix à la main (ou l'activation elle-même) remplace ce qui était programmé
+    if (before === mode) {
+        if (mode && end !== undefined) config.until = end;
+        save();
+        return getView();
+    }
+    const anyoneHome = presence.anyoneHome();
+    config.until = mode ? (end ?? null) : null;
+    config.exitUntil = mode && !auto && anyoneHome !== false ? Date.now() + EXIT_DELAY_MS : null;
+    config.sawEmpty = Boolean(mode) && anyoneHome === false;
+    if (mode) config.holdAuto = false;
     config.mode = mode;
     config.since = mode ? Date.now() : null;
     config.by = mode ? by : null;
@@ -146,9 +211,10 @@ export const setMode = async (mode, by = 'écran', { auto = false, silent = true
     save();
     const paused = mode ? sensorPause.list() : [];
     const warn = paused.length ? ` ⚠️ En pause, non surveillé : ${paused.map((p) => p.name).join(', ')}.` : '';
-    const text = mode ? `🛡️ ${LABEL[mode]} activé (${by}).${warn}` : `🏠 ${LABEL[before]} désactivé (${by}).`;
+    const end2 = config.until ? ` Il se coupe ${whenText(config.until)}${mode === 'vacation' ? ', ou dès qu’un téléphone revient' : ''}.` : '';
+    const text = mode ? `🛡️ ${LABEL[mode]} activé (${by}).${end2}${warn}` : `🏠 ${LABEL[before]} désactivé (${by}).`;
     journal.log({ kind: 'system', title: text, data: { mode, by } });
-    notifier.notify({ text, silent, source: 'Mode garde' }).catch(() => {});
+    if (notify) notifier.notify({ text, silent, source: 'Mode garde' }).catch(() => {});
     if (mode === 'vacation') tick();
     return getView();
 };
@@ -162,14 +228,75 @@ export const setAutoSim = (on) => {
     if (on) tick();
 };
 
-/** Un téléphone est revenu : on coupe le mode s'il a été armé par l'absence (jamais un mode mis à la main). */
-export const disarmAuto = async (by) => {
-    if (!config.mode || !config.auto) return false;
-    await setMode(null, by, { silent: false });
-    return true;
+/** Programme l'activation : tenue par le serveur, donc aussi quand plus personne n'est là pour le faire. */
+export const plan = (mode, { at, until = null, by = 'écran' }) => {
+    if (!MODES.includes(mode)) throw new Error('Mode inconnu (alarm ou vacation)');
+    if (config.mode) throw new Error('Un mode est déjà actif');
+    const start = parseWhen(at);
+    if (!start) throw new Error('Heure de début manquante');
+    const end = parseWhen(until);
+    if (end && end <= start) throw new Error('La fin doit être après le début');
+    config.planned = { mode, at: start, until: end, by, waiting: false };
+    save();
+    const text = `🗓️ ${LABEL[mode]} programmé : ${whenText(start)}${end ? `, jusqu’au ${whenText(end)}` : ''}.`;
+    journal.log({ kind: 'system', title: text, data: { mode, by } });
+    notifier.notify({ text, silent: true, source: 'Mode garde' }).catch(() => {});
+    return getView();
 };
 
+/** Fin programmée passée et personne n'est encore rentré : l'absence de 24 h ne réarme pas. */
+export const autoArmHeld = () => config.holdAuto;
+
+const extend = async () => {
+    // Quelqu'un est rentré entre-temps : prolonger ferait sonner l'alarme sur lui
+    if (presence.anyoneHome() === true) return 'Quelqu’un est à la maison : l’alarme reste coupée.';
+    const until = Date.now() + EXTEND_MS;
+    await setMode('vacation', 'prolongé', { until, notify: false });
+    return `OK, mode vacances jusqu’au ${whenText(until)}.`;
+};
+
+const expire = async () => {
+    const mode = config.mode;
+    await setMode(null, 'fin programmée', { notify: false });
+    config.holdAuto = presence.anyoneHome() !== true;
+    save();
+    await notifier.notify({
+        text: `🏠 ${LABEL[mode]} coupé : c’est l’heure de fin prévue. Si le retour est retardé, prolonge.`,
+        source: 'Mode garde',
+        buttons: mode === 'vacation' ? [{ label: '⏱️ Prolonger de 2 h', run: extend }] : [],
+    });
+};
+
+/** Début et fin programmés, retour d'un téléphone. */
+const watch = async () => {
+    const anyoneHome = presence.anyoneHome();
+    if (config.holdAuto && anyoneHome === true) {
+        config.holdAuto = false;
+        save();
+    }
+    const step = guardStep(config, anyoneHome, Date.now());
+    if (step === 'expire') await expire();
+    else if (step === 'return') await setMode(null, 'retour, téléphone sur le Wi-Fi', { silent: false });
+    else if (step === 'empty') {
+        config.sawEmpty = true;
+        save();
+    } else if (step === 'start') {
+        const { mode, until } = config.planned;
+        await setMode(mode, 'programmé', { until, silent: false });
+    } else if (step === 'wait') {
+        config.planned.waiting = true;
+        save();
+        await notifier.notify({ text: `🗓️ ${LABEL[config.planned.mode]} : quelqu’un est encore à la maison, il s’activera dès qu’elle sera vide.`, source: 'Mode garde' });
+    } else if (step === 'drop') {
+        config.planned = null;
+        save();
+    }
+};
+const runWatch = () => watch().catch((err) => console.warn('⚠️  Mode garde programmé:', err.message));
+
 export const update = (patch = {}) => {
+    if (patch.until !== undefined && config.mode) config.until = parseWhen(patch.until);
+    if (patch.planned === null) config.planned = null;
     if (patch.simulate !== undefined) config.simulate = Boolean(patch.simulate);
     const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
     if (patch.sim) {
@@ -197,6 +324,7 @@ const allLightsOn = async () => {
 const alert = async (entry, what) => {
     if (!config.mode) return;
     const now = Date.now();
+    if (config.exitUntil && now < config.exitUntil) return; // on est en train de sortir
     if (now - (lastAlert.get(entry.ieee) || 0) < SENSOR_COOLDOWN_MS) return;
     lastAlert.set(entry.ieee, now);
     config.events.push({ at: now, sensor: entry.name, what });
@@ -294,5 +422,7 @@ export const start = () => {
         if (entry?.type === 'motion' && !sensorPause.isPaused(entry.ieee)) alert(entry, 'motion');
     });
     setInterval(tick, TICK_MS).unref?.();
+    setInterval(runWatch, TICK_MS).unref?.();
+    bus.on('presence', runWatch);
     console.log(`🛡️  Mode alarme/vacances : ${config.mode ? LABEL[config.mode] : 'désactivé'}`);
 };

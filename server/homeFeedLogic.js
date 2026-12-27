@@ -64,6 +64,7 @@ export const isEvening = (now, tz = TZ) => {
 
 export function guardRelevance(v, now = Date.now()) {
     if (!v) return state('guard', 'hidden', 'alarme pas encore lue');
+    if (!v.mode && v.planned) return state('guard', 'now', 'activation programmée');
     if (!v.mode) return state('guard', 'calm', 'désactivée');
     const label = v.mode === 'vacation' ? 'mode vacances' : 'mode alarme';
     // Un passage dans la dernière demi-heure : la carte passe en tête

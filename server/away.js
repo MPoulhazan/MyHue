@@ -8,7 +8,7 @@
  *   au blanc du moment (circadien). Radio et veilleuse s'arrêtent.
  * - Porte d'entrée fermée depuis 12 h et personne : week-end, Cooper est avec nous. Veilleuse et radio
  *   coupées, simulation de présence le soir (guard.js). Après 24 h : mode vacances armé (alarme).
- *   Ce mode-là se coupe tout seul quand un téléphone revient sur le Wi-Fi.
+ *   Ce mode-là se coupe tout seul quand un téléphone revient sur le Wi-Fi (guard.js).
  * Réglages et état : data/away.json, GET/PUT /api/away.
  */
 import { readFileSync, writeFileSync, existsSync } from 'fs';
@@ -214,7 +214,7 @@ const onPhase = async (prev, next, now) => {
     }
     if (next === 'guard') {
         guard.setAutoSim(true);
-        if (!guard.getView().mode) await guard.setMode('vacation', 'absence de 24 h', { auto: true, silent: false });
+        if (!guard.getView().mode && !guard.autoArmHeld()) await guard.setMode('vacation', 'absence de 24 h', { auto: true, silent: false });
     }
     journal.log({ kind: 'system', title: `Maison vide : ${prev} → ${next}`, data: { prev, next } });
 };
@@ -225,8 +225,6 @@ const tick = async () => {
     busy = true;
     try {
         const now = Date.now();
-        // Un téléphone est revenu : le mode armé par l'absence se coupe tout seul
-        if (presence.anyoneHome() === true) await guard.disarmAuto('retour, téléphone sur le Wi-Fi');
         if (s.returnedAt && now - s.returnedAt >= RETURN_HOLD_MS && presence.anyoneHome() !== false) s.returnedAt = null;
         const phase = phaseOf({ anyoneHome: presence.anyoneHome(), lastDoorAt: s.lastDoorAt, returnedAt: s.returnedAt, guardMode: guard.getView().mode, now });
         if (phase !== s.phase) {

@@ -214,7 +214,8 @@ router.get('/api/guard', (_req, res) => res.json(guard.getView()));
 router.put('/api/guard', async (req, res) => {
     try {
         const body = req.body || {};
-        if (body.mode !== undefined) await guard.setMode(body.mode || null, body.by || 'écran');
+        if (body.mode && body.startAt) return res.json(guard.plan(body.mode, { at: body.startAt, until: body.until, by: body.by }));
+        if (body.mode !== undefined) await guard.setMode(body.mode || null, body.by || 'écran', { until: body.until });
         res.json(guard.update(body));
     } catch (err) {
         res.status(400).json({ error: err.message });

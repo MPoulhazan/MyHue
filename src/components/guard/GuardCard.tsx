@@ -18,6 +18,12 @@ export interface GuardView {
     auto?: boolean;
     /** Simulation lancée par la maison vide (12 h de porte fermée), sans alarme */
     autoSim?: boolean;
+    /** Fin programmée du mode en cours */
+    until?: number | null;
+    /** Le temps de sortir : pas d'alerte avant cette heure */
+    exitUntil?: number | null;
+    /** Activation programmée */
+    planned?: { mode: 'alarm' | 'vacation'; at: number; until: number | null } | null;
     /** Capteurs en pause : ils ne déclencheront pas d'alerte */
     pausedSensors?: { ieee: string; name: string }[];
 }
@@ -32,12 +38,18 @@ const day = (ts: number) => {
     return d.toDateString() === new Date().toDateString() ? hm(ts) : `${d.toLocaleDateString('fr-CA', { weekday: 'short', day: 'numeric' })} ${hm(ts)}`;
 };
 
+const longDay = (ts: number) => `${new Date(ts).toLocaleDateString('fr-CA', { weekday: 'long', day: 'numeric', month: 'long' })} à ${hm(ts)}`;
+/** Valeur d'un champ datetime-local, à l'heure de l'écran */
+const toInput = (ts: number) => new Date(ts - new Date(ts).getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+
 const LABEL = { alarm: 'Mode alarme', vacation: 'Mode vacances' } as const;
 
 /** Carte « Alarme » : activer à la main, voir les passages, couper en rentrant. */
 export function GuardCard() {
     const view = guardPoll.use();
     const [busy, setBusy] = useState(false);
+    const [end, setEnd] = useState<string | null>(null);
+    const [error, setError] = useState('');
     if (!view) return null;
 
     const put = async (body: object) => {
@@ -45,7 +57,10 @@ export function GuardCard() {
         try {
             const { data } = await axios.put('/api/guard', body);
             guardPoll.publish(data);
-        } catch {
+            setEnd(null);
+            setError('');
+        } catch (err) {
+            setError((axios.isAxiosError(err) && err.response?.data?.error) || 'MyHue ne répond pas.');
             guardPoll.load();
         } finally {
             setBusy(false);
@@ -67,6 +82,32 @@ export function GuardCard() {
         </div>
     );
 
+    const failed = error && <p className="wcard-line" role="alert">{error}</p>;
+    const endField = (label: string) => (
+        <label className="guard-end">
+            <span>{label}</span>
+            <input type="datetime-local" value={end ?? (view.until ? toInput(view.until) : '')} disabled={busy} onChange={(e) => setEnd(e.target.value)} />
+        </label>
+    );
+    const endValue = end ? new Date(end).getTime() : null;
+
+    if (!view.mode && view.planned) {
+        return (
+            <WidgetCard className="guard-card" label="Alarme" title={LABEL[view.planned.mode]}
+                pills={<StatusPill level="off">Programmé</StatusPill>}>
+                {pausedWarning}
+                <p className="wcard-line">
+                    S’active {longDay(view.planned.at)}, une fois la maison vide
+                    {view.planned.until ? `, et se coupe ${longDay(view.planned.until)}` : ''}.
+                </p>
+                {failed}
+                <div className="guard-actions">
+                    <button type="button" className="guard-btn" disabled={busy} onClick={() => put({ planned: null })}>Annuler</button>
+                </div>
+            </WidgetCard>
+        );
+    }
+
     if (!view.mode) {
         return (
             <WidgetCard className="guard-card" label="Alarme" title="Alarme"
@@ -79,9 +120,11 @@ export function GuardCard() {
                         {view.simToday ? ` (${hmMin(view.simToday.onAt)} → ${hmMin(view.simToday.offAt)})` : ''}. L’alarme s’arme après 24 h.
                     </p>
                 )}
+                {endField('Se coupe le (facultatif)')}
+                {failed}
                 <div className="guard-actions">
-                    <button type="button" className="guard-btn" disabled={busy} onClick={() => put({ mode: 'alarm' })}>Mode alarme</button>
-                    <button type="button" className="guard-btn" disabled={busy} onClick={() => put({ mode: 'vacation' })}>Mode vacances</button>
+                    <button type="button" className="guard-btn" disabled={busy} onClick={() => put({ mode: 'alarm', until: endValue })}>Mode alarme</button>
+                    <button type="button" className="guard-btn" disabled={busy} onClick={() => put({ mode: 'vacation', until: endValue })}>Mode vacances</button>
                 </div>
             </WidgetCard>
         );
@@ -109,9 +152,19 @@ export function GuardCard() {
     return (
         <WidgetCard className="guard-card on" label="Alarme" title={LABEL[view.mode]}
             pills={<StatusPill level="bad">Actif{view.since ? ` depuis ${day(view.since)}` : ''}</StatusPill>}
-            detail={{ title: LABEL[view.mode], body: <>{events(12)}{simulation}</> }}>
+            detail={{ title: LABEL[view.mode], body: (
+                <>
+                    {events(12)}
+                    {simulation}
+                    {endField('Se coupe le')}
+                    {end !== null && <button type="button" className="guard-btn" disabled={busy} onClick={() => put({ until: endValue })}>Enregistrer la fin</button>}
+                    {failed}
+                </>
+            ) }}>
             {pausedWarning}
             {view.auto && <p className="wcard-line">Armé tout seul après 24 h d’absence : il se coupe quand un téléphone revient sur le Wi-Fi.</p>}
+            {view.until && <p className="wcard-line">Se coupe {longDay(view.until)}{view.mode === 'vacation' ? ', ou dès qu’un téléphone revient' : ''}.</p>}
+            {view.exitUntil && <p className="wcard-line">Le temps de sortir : pas d’alerte avant {hm(view.exitUntil)}.</p>}
             {events(1)}
             <div className="guard-actions">
                 <button type="button" className="guard-btn stop" disabled={busy} onClick={() => put({ mode: null })}>On est rentrés</button>
