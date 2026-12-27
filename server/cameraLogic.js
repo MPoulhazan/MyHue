@@ -196,7 +196,7 @@ export function motionClipDue({ enabled = true, anyoneHome = null, online = fals
 // ── Positions (« En face », « Derrière ») ──
 // Le moteur ne connaît que des pas (≈ 9°). Position = nombre de pas à gauche de la butée de droite :
 // en butée, la caméra répond « right overflow », ce qui donne un repère sûr.
-export const DEFAULT_SPOTS = { front: { pan: 23, tilt: 0 }, back: { pan: 39, tilt: 0 } }; // mesuré le 2026-12-27 : la rue et le ciel, sans le rideau
+export const DEFAULT_SPOTS = { front: { pan: 20, tilt: 0 }, back: { pan: 36, tilt: 0 } }; // mesuré le 2026-12-27 : la rue et le ciel, sans le rideau
 export const PAN_MAX_STEPS = 60; // plus que la course entière : au-delà, la butée ne répond pas
 export const TURN_MUTE_MS = 8_000; // l'image finit de bouger, et celle de go2rtc a un peu de retard
 export const FRONT_AFTER_MS = 10 * 60_000; // maison vide : retour vers le salon

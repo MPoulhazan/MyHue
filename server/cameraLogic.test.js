@@ -246,8 +246,8 @@ test('cameraRelevance : allumée sans image = on le dit', () => {
 const { front, back } = DEFAULT_SPOTS;
 
 test('stepped : compte les pas, la butée de droite remet à zéro, celle de gauche fait perdre le compte', () => {
-    assert.deepEqual(stepped(front, 'left'), { pan: 24, tilt: 0 });
-    assert.deepEqual(stepped(front, 'right'), { pan: 22, tilt: 0 });
+    assert.deepEqual(stepped(front, 'left'), { pan: front.pan + 1, tilt: 0 });
+    assert.deepEqual(stepped(front, 'right'), { pan: front.pan - 1, tilt: 0 });
     assert.deepEqual(stepped({ pan: null, tilt: 1 }, 'right', true), { pan: 0, tilt: 1 });
     assert.equal(stepped({ pan: 0, tilt: 0 }, 'right').pan, 0);
     assert.equal(stepped({ pan: 47, tilt: 0 }, 'left', true).pan, null);
@@ -259,7 +259,7 @@ test('stepped : compte les pas, la butée de droite remet à zéro, celle de gau
 test('pathTo : aller-retour, et la hauteur est remise', () => {
     assert.deepEqual(pathTo(front, back), Array(16).fill('left'));
     assert.deepEqual(pathTo(back, front), Array(16).fill('right'));
-    assert.deepEqual(pathTo({ pan: 22, tilt: 2 }, front), ['left', 'down', 'down']);
+    assert.deepEqual(pathTo({ pan: front.pan - 1, tilt: 2 }, front), ['left', 'down', 'down']);
     assert.deepEqual(pathTo(front, front), []);
     let at = { pan: 5, tilt: -1 };
     for (const d of pathTo(at, back)) at = stepped(at, d);
