@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { onlineAfterCheck, isPrivate, cameraRelevance, wantedPower, cameraCommand, OFFLINE_AFTER_MS, expiredClips, dailyPhotoDue, alertReason, CLIP_KEEP_MS } from './cameraLogic.js';
+import { videoStep, videoTrouble, VIDEO_RESTART_GAP_MS, onlineAfterCheck, isPrivate, cameraRelevance, wantedPower, cameraCommand, OFFLINE_AFTER_MS, expiredClips, dailyPhotoDue, alertReason, CLIP_KEEP_MS } from './cameraLogic.js';
 
 test('onlineAfterCheck : une réponse = en ligne', () => {
     assert.deepEqual(onlineAfterCheck(null, true, 1000), { online: true, misses: 0, lastSeen: 1000 });
@@ -208,4 +208,37 @@ test('owner alone at home: the camera sees an empty flat', () => {
     assert.equal(cameraHome(null, true), null);
     assert.equal(wantedPower({ anyoneHome: cameraHome(true, true) }), true, 'stays on when alone');
     assert.equal(cameraRelevance({ enabled: true, online: true, private: false, solo: true, asleep: false }).summary, 'allumée, vous êtes seul');
+});
+
+const runVideo = (oks, from = null, t0 = 0) => {
+    let state = from;
+    return { actions: oks.map((ok, i) => { const r = videoStep(state, ok, t0 + i * 60_000); state = r.state; return r.action; }), state };
+};
+
+test('videoStep : un seul raté ne fait rien, et l’image revenue n’est pas une réparation', () => {
+    assert.deepEqual(runVideo([true, false, true]).actions, [null, null, null]);
+});
+
+test('videoStep : 2e raté = redémarrage, image revenue = réparée sans alerte', () => {
+    assert.deepEqual(runVideo([false, false, true]).actions, [null, 'restart', 'repaired']);
+});
+
+test('videoStep : le redémarrage ne suffit pas = une seule alerte, puis le retour', () => {
+    assert.deepEqual(runVideo([false, false, false, false, false, true, true]).actions, [null, 'restart', 'alert', null, null, 'recovered', null]);
+});
+
+test('videoStep : pas deux redémarrages dans l’heure, mais l’alerte part quand même', () => {
+    const first = runVideo([false, false, true]);
+    assert.deepEqual(runVideo([false, false, false], first.state, 10 * 60_000).actions, [null, null, 'alert']);
+    assert.deepEqual(runVideo([false, false], first.state, VIDEO_RESTART_GAP_MS * 2).actions, [null, 'restart']);
+});
+
+test('videoTrouble : session refusée, réseau, autre', () => {
+    assert.match(videoTrouble('streams: 401 Unauthorized'), /se reconnecter/);
+    assert.match(videoTrouble('net/http: TLS handshake timeout'), /revenir tout seul/);
+    assert.match(videoTrouble(null), /rebrancher/);
+});
+
+test('cameraRelevance : allumée sans image = on le dit', () => {
+    assert.match(cameraRelevance({ enabled: true, online: true, private: false, asleep: false, videoDown: true }).summary, /sans image/);
 });

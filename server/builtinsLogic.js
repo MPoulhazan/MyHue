@@ -54,6 +54,7 @@ export const REGISTRY = [
     { id: 'guard', area: 'Sécurité', name: 'Mode garde', desc: 'Porte ou mouvement pendant la garde : message Telegram.', channels: { telegram: 'Telegram' }, locked: true },
     { id: 'camera.alert', area: 'Sécurité', name: 'Photos de la caméra', desc: 'Porte ou mouvement pendant la garde, fumée ou fuite : si la caméra du salon veille, deux photos puis un clip de 15 s sur Telegram (clips gardés 7 jours).', channels: { telegram: 'Telegram' } },
     { id: 'camera.motion', area: 'Sécurité', name: 'Quelqu’un vu par la caméra', desc: 'Maison vide : un mouvement au salon fait un clip de 20 s. Si la caméra voit une personne (pas Cooper), la photo puis le clip partent sur Telegram.', channels: { telegram: 'Telegram' } },
+    { id: 'camera.down', area: 'Sécurité', name: 'Caméra en panne', desc: 'La caméra est allumée mais ne donne plus d’image, et la réparation automatique n’a pas suffi ; ou elle ne répond plus alors que la maison est vide.', channels: { telegram: 'Telegram' } },
     { id: 'camera.daily', area: 'Sécurité', name: 'Photo de midi en vacances', desc: 'En mode vacances, une photo du salon à midi avec la température et l’état de la maison.', channels: { telegram: 'Telegram' } },
 ];
 

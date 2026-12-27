@@ -6,6 +6,8 @@
  * - Veille automatique : quelqu'un à la maison = caméra en veille (elle ne filme plus du tout,
  *   commande miIO set_power) ; maison vide = réveillée. « Regarder quand même » la réveille 10 min.
  *   « Coupe la caméra » maison vide : coupée jusqu'au prochain retour.
+ * - Image contrôlée : allumée et non privée, une image doit sortir à chaque contrôle ; sinon go2rtc
+ *   est redémarré, et si ça ne suffit pas un message part sur Telegram (« camera.down »).
  * - Privée : quand quelqu'un est à la maison, MyHue n'ouvre ni image ni vidéo d'elle-même.
  * - Image et vidéo passent par MyHue (même origine, même accès Tailscale que le reste) :
  *   /api/camera/snapshot.jpg (JPEG) et /api/camera/live.mp4 (HEVC en MP4 fragmenté).
@@ -28,7 +30,8 @@ import * as miio from './miio.js';
 import { deviceToken } from './xiaomiCloud.js';
 import { randomUUID } from 'crypto';
 import { synthesize } from './tts.js';
-import { onlineAfterCheck, isPrivate, cameraHome, wantedPower, MANUAL_WAKE_MS } from './cameraLogic.js';
+import * as notifier from './notifier.js';
+import { videoStep, videoTrouble, VIDEO_RETRY_MS, onlineAfterCheck, isPrivate, cameraHome, wantedPower, MANUAL_WAKE_MS } from './cameraLogic.js';
 
 const STREAM = (process.env.CAMERA_STREAM || 'salon_cam').trim();
 const GO2RTC = (process.env.GO2RTC_URL || 'http://127.0.0.1:1984').replace(/\/$/, '');
@@ -134,7 +137,7 @@ async function setPower(on, why) {
     power = on ? 'on' : 'off';
     if (!on) shot = null;
     bus.emit('camera', { online: Boolean(health?.online), power });
-    if (on) verifyVideo(token).catch(() => {});
+    if (on) verifyVideo(token).then((ok) => { if (!ok) return checkVideo(); }).catch(() => {});
 }
 
 const frameSize = async () => {
@@ -142,6 +145,52 @@ const frameSize = async () => {
     return r?.ok ? (await r.arrayBuffer()).byteLength : 0;
 };
 const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// ── Image contrôlée : « allumée » ne veut pas dire « elle filme » ─────────────
+let video = null; // état de videoStep
+let videoTimer = null;
+let videoChecking = false;
+
+/** La dernière erreur écrite par go2rtc (jamais journalisée : elle peut contenir des adresses). */
+async function lastStreamError() {
+    try {
+        const log = await (await fetch(`${GO2RTC}/api/log`, { signal: AbortSignal.timeout(5_000) })).text();
+        const line = log.trim().split('\n').reverse().find((l) => l.includes('"level":"error"'));
+        return line ? JSON.parse(line).error : null;
+    } catch {
+        return null;
+    }
+}
+
+/** Une image sort-elle ? Sinon répare (redémarre go2rtc), puis prévient. L'image n'est pas gardée. */
+export async function checkVideo() {
+    if (!ENABLED || videoChecking || verifying || !health?.online || power !== 'on' || isPrivate(homeNow())) return;
+    videoChecking = true;
+    clearTimeout(videoTimer);
+    try {
+        const ok = (await frameSize()) > 1000;
+        // Endormie ou débranchée pendant l'essai : une image vide est alors normale
+        if (!ok && (power !== 'on' || !health?.online || verifying)) return;
+        const { state, action } = videoStep(video, ok, Date.now());
+        video = state;
+        if (action === 'restart') {
+            console.warn('[Caméra] Allumée sans image : go2rtc redémarré');
+            await fetch(`${GO2RTC}/api/restart`, { method: 'POST', signal: AbortSignal.timeout(10_000) }).catch((err) => console.warn('[Caméra] Redémarrage de go2rtc :', err.message));
+        } else if (action === 'alert') {
+            const hint = videoTrouble(await lastStreamError());
+            journal.log({ kind: 'system', title: 'Caméra du salon : allumée, mais plus d’image', data: { level: 'alert' } });
+            await notifier.notify({ text: `📷 La caméra du salon est allumée mais ne donne plus d’image. ${hint}`, level: 'todo', builtin: 'camera.down', detail: 'Plus d’image' });
+        } else if (action === 'repaired') {
+            journal.log({ kind: 'system', title: 'Caméra du salon : plus d’image, réparée toute seule', data: {} });
+        } else if (action === 'recovered') {
+            journal.log({ kind: 'system', title: 'Caméra du salon : l’image est revenue', data: {} });
+            await notifier.notify({ text: '✅ Caméra du salon : l’image est revenue.', silent: true, builtin: 'camera.down', detail: 'Image revenue' });
+        }
+        if (!ok) videoTimer = setTimeout(() => checkVideo().catch(() => {}), VIDEO_RETRY_MS);
+    } finally {
+        videoChecking = false;
+    }
+}
 
 let verifying = null;
 /**
@@ -205,6 +254,10 @@ function record(ok) {
         // Au démarrage on ne fait que constater ; ensuite chaque branchement va au journal
         if (before !== null) journal.log({ kind: 'system', title: health.online ? 'Caméra du salon : branchée' : 'Caméra du salon : débranchée', data: { camera: health.online } });
         bus.emit('camera', { online: health.online });
+        // Débranchée maison vide : personne n'a pu le faire exprès (quelqu'un là : c'est voulu, on se tait)
+        if (before === true && !health.online && presence.anyoneHome() === false) {
+            notifier.notify({ text: '📷 La caméra du salon ne répond plus alors que la maison est vide : courant ou Wi-Fi coupé ?', level: 'todo', builtin: 'camera.down', detail: 'Ne répond plus' }).catch(() => {});
+        }
     }
 }
 
@@ -226,12 +279,14 @@ export async function check() {
         } catch { /* on garde le dernier état connu */ }
     }
     await reconcile();
+    checkVideo().catch(() => {});
 }
 
 export const getView = () => ({
     enabled: ENABLED,
     online: Boolean(health?.online),
     private: isPrivate(homeNow()),
+    videoDown: power === 'on' && Boolean(video?.alerted),
     asleep: power === null ? null : power === 'off',
     canSleep: Boolean(config.token),
     autoSleep: config.autoSleep,

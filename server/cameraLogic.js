@@ -18,6 +18,39 @@ export function onlineAfterCheck(prev, ok, now) {
     return { online: Boolean(prev?.online) && misses < 2 && !stale, misses, lastSeen: prev?.lastSeen ?? null };
 }
 
+/** Après un raté d'image, on regarde de nouveau ce temps-là plus tard (sans attendre 5 min). */
+export const VIDEO_RETRY_MS = 60_000;
+/** go2rtc n'est pas redémarré plus d'une fois par heure. */
+export const VIDEO_RESTART_GAP_MS = 60 * 60_000;
+
+/**
+ * La caméra allumée donne-t-elle vraiment une image ? Répondre au « bonjour » ne suffit pas :
+ * le 2026-12-26, la session Xiaomi de go2rtc a expiré et il n'y avait plus d'image, sans alerte.
+ * 1er raté : on revérifie. 2e : on redémarre go2rtc (nouvelle session). 3e : on prévient, une fois.
+ * @returns {{ state: object, action: null | 'restart' | 'alert' | 'repaired' | 'recovered' }}
+ */
+export function videoStep(prev, ok, now) {
+    const s = { misses: 0, restarted: false, alerted: false, restartAt: null, ...prev };
+    if (ok) {
+        const action = s.alerted ? 'recovered' : s.restarted ? 'repaired' : null;
+        return { state: { misses: 0, restarted: false, alerted: false, restartAt: s.restartAt }, action };
+    }
+    s.misses++;
+    if (s.misses >= 2 && !s.restarted && !s.alerted && (s.restartAt === null || now - s.restartAt >= VIDEO_RESTART_GAP_MS)) {
+        return { state: { ...s, restarted: true, restartAt: now }, action: 'restart' };
+    }
+    if (s.misses >= 3 && !s.alerted) return { state: { ...s, alerted: true }, action: 'alert' };
+    return { state: s, action: null };
+}
+
+/** Ce que dit la dernière erreur de go2rtc, en clair, avec quoi faire. */
+export function videoTrouble(error) {
+    const e = String(error || '');
+    if (/\b401\b|unauthorized|login|passtoken/i.test(e)) return 'Xiaomi refuse la connexion : il faut se reconnecter au compte Xiaomi dans go2rtc.';
+    if (/timeout|deadline|connection reset|no such host|refused/i.test(e)) return 'Le service Xiaomi ou la caméra ne répond pas. Ça peut revenir tout seul.';
+    return 'Essaie de débrancher puis rebrancher la caméra.';
+}
+
 /**
  * Privée : quelqu'un est à la maison. MyHue n'ouvre alors ni image ni vidéo d'elle-même ;
  * seulement si on le demande, et on le voit à l'écran.
@@ -54,6 +87,7 @@ export function cameraRelevance(view) {
     if (!view?.enabled) return state('hidden', 'pas de caméra');
     if (!view.online) return state('hidden', 'débranchée');
     const asleep = view.asleep === true;
+    if (view.videoDown && !asleep) return state('now', 'allumée, mais sans image');
     if (view.solo && !asleep) return state('now', 'allumée, vous êtes seul');
     if (view.private) {
         if (asleep) return state('calm', 'en veille, vous êtes là');

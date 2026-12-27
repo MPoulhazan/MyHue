@@ -11,6 +11,8 @@ export interface CameraView {
     enabled: boolean;
     /** Répond sur le réseau (vérifié toutes les 5 min par le Pi) */
     online: boolean;
+    /** Allumée mais plus d'image, même après réparation automatique */
+    videoDown?: boolean;
     /** Quelqu'un est à la maison : MyHue ne regarde pas de lui-même */
     private: boolean;
     /** En veille : elle ne filme pas du tout (null : on ne sait pas) */
