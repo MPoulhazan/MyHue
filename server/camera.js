@@ -397,11 +397,15 @@ export async function frame(width = 320) {
 const MOTOR = { left: 1, right: 2, up: 3, down: 4 };
 
 const HELLO_REUSE_MS = 20_000;
+// Mesuré le 2026-12-27 : à un pas toutes les 0,25 s elle répond OK mais en perd 1 sur 6 ; à 0,45 s, aucun
+const STEP_GAP_MS = 450;
+const AFTER_STOP_MS = 1_000; // en butée, le temps qu'elle finisse de tourner
 const spots = () => ({ ...DEFAULT_SPOTS, ...config.spots });
 const at = () => config.at || { pan: null, tilt: 0 };
 const setAt = (next) => { config.at = next; save(); };
 let turning = false;
 let turnedAt = 0;
+let nextStepAt = 0;
 let travel = 0; // un nouveau geste arrête le trajet en cours
 let motorQueue = Promise.resolve();
 let hi = null; // dernier « bonjour » de la caméra
@@ -418,9 +422,12 @@ async function greet() {
 }
 
 /** Un pas du moteur → true, ou false si la butée est atteinte. */
-async function step(token, dir) {
+async function step(token, dir, gap = STEP_GAP_MS) {
     await greet();
+    const wait = Math.min(nextStepAt - Date.now(), AFTER_STOP_MS);
+    if (gap && wait > 0) await new Promise((r) => setTimeout(r, wait));
     turnedAt = Date.now();
+    nextStepAt = turnedAt + STEP_GAP_MS;
     try {
         await miio.call(device.ip, token, 'set_motor', { operation: MOTOR[dir] }, 4_000, hi);
         config.at = stepped(at(), dir);
@@ -428,6 +435,7 @@ async function step(token, dir) {
     } catch (err) {
         if (/overflow/i.test(err.message)) {
             config.at = stepped(at(), dir, true);
+            nextStepAt = Date.now() + AFTER_STOP_MS;
             return false;
         }
         // Pas fait ou pas ? On ne sait plus où elle est : la prochaine position passera par la butée
@@ -478,7 +486,8 @@ export async function goTo(name) {
         const target = spots()[name];
         if (at().pan === null || spotAt(at(), spots()) === name) {
             let n = 0;
-            while (mine === travel && await step(token, 'right')) {
+            // Vers la butée, un pas perdu ne compte pas : on ne ralentit pas
+            while (mine === travel && await step(token, 'right', 0)) {
                 if (++n >= PAN_MAX_STEPS) throw Object.assign(new Error('la caméra ne trouve pas sa butée'), { status: 503 });
             }
         }
