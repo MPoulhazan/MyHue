@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_SPOTS, stepped, pathTo, spotAt, facesBack, motionMuted, frontDue, TURN_MUTE_MS, FRONT_AFTER_MS, videoStep, videoTrouble, VIDEO_RESTART_GAP_MS, onlineAfterCheck, isPrivate, cameraRelevance, wantedPower, cameraCommand, OFFLINE_AFTER_MS, expiredClips, dailyPhotoDue, alertReason, CLIP_KEEP_MS } from './cameraLogic.js';
+import { DEFAULT_SPOTS, stepped, pathTo, spotAt, facesBack, rebooted, motionMuted, frontDue, TURN_MUTE_MS, FRONT_AFTER_MS, videoStep, videoTrouble, VIDEO_RESTART_GAP_MS, onlineAfterCheck, isPrivate, cameraRelevance, wantedPower, cameraCommand, OFFLINE_AFTER_MS, expiredClips, dailyPhotoDue, alertReason, CLIP_KEEP_MS } from './cameraLogic.js';
 
 test('onlineAfterCheck : une réponse = en ligne', () => {
     assert.deepEqual(onlineAfterCheck(null, true, 1000), { online: true, misses: 0, lastSeen: 1000 });
@@ -257,8 +257,8 @@ test('stepped : compte les pas, la butée de droite remet à zéro, celle de gau
 });
 
 test('pathTo : aller-retour, et la hauteur est remise', () => {
-    assert.deepEqual(pathTo(front, back), Array(13).fill('left'));
-    assert.deepEqual(pathTo(back, front), Array(13).fill('right'));
+    assert.deepEqual(pathTo(front, back), Array(16).fill('left'));
+    assert.deepEqual(pathTo(back, front), Array(16).fill('right'));
     assert.deepEqual(pathTo({ pan: 22, tilt: 2 }, front), ['left', 'down', 'down']);
     assert.deepEqual(pathTo(front, front), []);
     let at = { pan: 5, tilt: -1 };
@@ -287,6 +287,12 @@ test('motionMuted : pendant et juste après un geste, et dehors ; jamais une foi
     assert.equal(motionMuted({ ...base, at: { pan: null, tilt: 0 } }, now), false);
 });
 
+test('rebooted : seulement si l’heure de démarrage a vraiment changé', () => {
+    assert.equal(rebooted(undefined, 5_000_000), false);
+    assert.equal(rebooted(5_000_000, 5_060_000), false);
+    assert.equal(rebooted(5_000_000, 9_000_000), true);
+});
+
 test('frontDue : maison vide seulement, 10 min après le dernier geste', () => {
     const now = 10_000_000;
     const base = { turning: false, turnedAt: now - FRONT_AFTER_MS, at: back, spots: DEFAULT_SPOTS, anyoneHome: false, watching: true };
@@ -296,5 +302,6 @@ test('frontDue : maison vide seulement, 10 min après le dernier geste', () => {
     assert.equal(frontDue({ ...base, anyoneHome: true }, now), false);
     assert.equal(frontDue({ ...base, anyoneHome: null }, now), false);
     assert.equal(frontDue({ ...base, watching: false }, now), false);
-    assert.equal(frontDue({ ...base, at: { pan: null, tilt: 0 } }, now), false);
+    // Position inconnue (butée, réponse perdue, réveil) : on y retourne aussi, en passant par la butée
+    assert.equal(frontDue({ ...base, at: { pan: null, tilt: 0 } }, now), true);
 });

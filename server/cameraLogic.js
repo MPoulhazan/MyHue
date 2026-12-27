@@ -196,7 +196,7 @@ export function motionClipDue({ enabled = true, anyoneHome = null, online = fals
 // ── Positions (« En face », « Derrière ») ──
 // Le moteur ne connaît que des pas (≈ 9°). Position = nombre de pas à gauche de la butée de droite :
 // en butée, la caméra répond « right overflow », ce qui donne un repère sûr.
-export const DEFAULT_SPOTS = { front: { pan: 23, tilt: 0 }, back: { pan: 36, tilt: 0 } }; // mesuré le 2026-12-27
+export const DEFAULT_SPOTS = { front: { pan: 23, tilt: 0 }, back: { pan: 39, tilt: 0 } }; // mesuré le 2026-12-27 : la rue et le ciel, sans le rideau
 export const PAN_MAX_STEPS = 60; // plus que la course entière : au-delà, la butée ne répond pas
 export const TURN_MUTE_MS = 8_000; // l'image finit de bouger, et celle de go2rtc a un peu de retard
 export const FRONT_AFTER_MS = 10 * 60_000; // maison vide : retour vers le salon
@@ -225,9 +225,12 @@ export const facesBack = (at, spots) => at.pan !== null && Math.abs(at.pan - spo
 /** La caméra tourne, vient de tourner ou regarde dehors : ce qui bouge à l'image ne compte pas. */
 export const motionMuted = ({ turning, turnedAt, at, spots }, now) => turning || now - (turnedAt || 0) < TURN_MUTE_MS || facesBack(at, spots);
 
-/** Maison vide et caméra laissée ailleurs que vers le salon depuis 10 min : elle y retourne. */
+/** Maison vide et caméra ailleurs que vers le salon (ou on ne sait pas où) depuis 10 min : elle y retourne. */
 export const frontDue = ({ turning, turnedAt, at, spots, anyoneHome, watching }, now) =>
-    anyoneHome === false && watching && !turning && at.pan !== null && spotAt(at, spots) !== 'front' && now - (turnedAt || 0) >= FRONT_AFTER_MS;
+    anyoneHome === false && watching && !turning && spotAt(at, spots) !== 'front' && now - (turnedAt || 0) >= FRONT_AFTER_MS;
+
+/** La caméra a-t-elle redémarré depuis (débranchée, coupure) ? Elle a pu tourner sans nous. À 2 min près. */
+export const rebooted = (before, bootAt) => Number.isFinite(before) && Math.abs(before - bootAt) > 120_000;
 
 /** Ce que la vision a vu : 'person' passe avant 'cooper' ; 'motion' si rien de reconnu. */
 export function motionLabel(seen) {

@@ -85,16 +85,17 @@ function CameraSettings({ view, onTested }: { view: CameraView; onTested: () => 
             </div>
             {awake && (
                 <div className="camera-save-spot">
-                    <b>La vue actuelle devient…</b>
+                    <b>Changer les positions</b>
+                    <small>Oriente la caméra avec les flèches, puis enregistre la vue.</small>
                     <div className="camera-spots">
-                        <button type="button" className="camera-btn" onClick={() => saveSpot('front')}>En face</button>
-                        <button type="button" className="camera-btn" onClick={() => saveSpot('back')}>Derrière</button>
+                        <button type="button" className="camera-btn" onClick={() => saveSpot('front')}>En face, c’est ici</button>
+                        <button type="button" className="camera-btn" onClick={() => saveSpot('back')}>Derrière, c’est ici</button>
                     </div>
                 </div>
             )}
             <ul className="camera-facts">
                 <li>Maison vide, tournée ailleurs que « En face », elle y revient au bout de 10 min, ou tout de suite en cas d’alerte.</li>
-                <li>Tourner la caméra ne compte pas comme un mouvement, ni ce qui bouge dehors quand elle regarde « Derrière ». Vue décalée ? Touche de nouveau « En face » : elle se recale.</li>
+                <li>Tourner la caméra ne compte pas comme un mouvement, ni ce qui bouge dehors quand elle regarde « Derrière ». Vue décalée ? Touche de nouveau le bouton « En face » sous l’image : elle se recale.</li>
                 <li>Débranchée, elle disparaît de l’accueil et revient toute seule (vérifié toutes les 5 min).</li>
                 <li>Réveillée pendant que vous êtes là, elle se rendort au bout de 10 min.</li>
                 <li>Alerte (porte ou mouvement pendant la garde, fumée, fuite) : si elle veille, deux photos et un clip de 15 s partent sur Telegram. En veille, rien.</li>

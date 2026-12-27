@@ -78,11 +78,11 @@ function CameraSpots() {
                 {SPOTS.map((s) => (
                     <button key={s.id} type="button" className={`camera-btn${!going && view?.spot === s.id ? ' on' : ''}`}
                         aria-pressed={!going && view?.spot === s.id} aria-busy={going === s.id} onClick={() => go(s.id)}>
-                        {going === s.id ? 'Elle tourne…' : s.label}
+                        {going === s.id ? 'Elle tourne… (25 s au plus)' : s.label}
                     </button>
                 ))}
             </div>
-            {error && <p className="wcard-line camera-note bad" role="alert">{error}</p>}
+            {error && <p className="wcard-line camera-note bad" role="alert">Position : {error}</p>}
         </>
     );
 }

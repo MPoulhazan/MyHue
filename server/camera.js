@@ -31,7 +31,7 @@ import { deviceToken } from './xiaomiCloud.js';
 import { randomUUID } from 'crypto';
 import { synthesize } from './tts.js';
 import * as notifier from './notifier.js';
-import { DEFAULT_SPOTS, PAN_MAX_STEPS, stepped, pathTo, spotAt, motionMuted, frontDue, videoStep, videoTrouble, VIDEO_RETRY_MS, onlineAfterCheck, isPrivate, cameraHome, wantedPower, MANUAL_WAKE_MS } from './cameraLogic.js';
+import { DEFAULT_SPOTS, PAN_MAX_STEPS, stepped, rebooted, pathTo, spotAt, motionMuted, frontDue, videoStep, videoTrouble, VIDEO_RETRY_MS, onlineAfterCheck, isPrivate, cameraHome, wantedPower, MANUAL_WAKE_MS } from './cameraLogic.js';
 
 const STREAM = (process.env.CAMERA_STREAM || 'salon_cam').trim();
 const GO2RTC = (process.env.GO2RTC_URL || 'http://127.0.0.1:1984').replace(/\/$/, '');
@@ -406,13 +406,20 @@ let travel = 0; // un nouveau geste arrête le trajet en cours
 let motorQueue = Promise.resolve();
 let hi = null; // dernier « bonjour » de la caméra
 
+/** « Bonjour » à jour. Son horodatage est le temps de marche de la caméra : redémarrée, sa position est oubliée. */
+async function greet() {
+    if (hi && hi.ip === device.ip && Date.now() - hi.at < HELLO_REUSE_MS) return;
+    const h = (await miio.hello(device.ip)) || (await miio.hello(device.ip));
+    if (!h) throw Object.assign(new Error('la caméra ne répond pas'), { status: 503 });
+    hi = { ...h, ip: device.ip };
+    const bootAt = h.at - h.stamp * 1000;
+    if (rebooted(config.cameraBootAt, bootAt)) config.at = { ...at(), pan: null };
+    config.cameraBootAt = bootAt;
+}
+
 /** Un pas du moteur → true, ou false si la butée est atteinte. */
 async function step(token, dir) {
-    if (!hi || hi.ip !== device.ip || Date.now() - hi.at > HELLO_REUSE_MS) {
-        const h = await miio.hello(device.ip);
-        if (!h) throw Object.assign(new Error('la caméra ne répond pas'), { status: 503 });
-        hi = { ...h, ip: device.ip };
-    }
+    await greet();
     turnedAt = Date.now();
     try {
         await miio.call(device.ip, token, 'set_motor', { operation: MOTOR[dir] }, 4_000, hi);
@@ -441,6 +448,7 @@ function withMotor(job) {
         if (!token || !device.ip) throw Object.assign(new Error('clé locale manquante'), { status: 503 });
         turning = true;
         try {
+            await greet();
             return await job(token);
         } finally {
             turning = false;
@@ -477,7 +485,10 @@ export async function goTo(name) {
         if (mine === travel) {
             for (const dir of pathTo(at(), target)) {
                 if (mine !== travel) break;
-                await step(token, dir);
+                if (await step(token, dir)) continue;
+                if (dir === 'left' || dir === 'right') throw Object.assign(new Error('la caméra a perdu ses repères, réessaie'), { status: 503 });
+                config.at = { ...at(), tilt: target.tilt }; // butée en hauteur : on ne peut pas faire mieux
+                break;
             }
         }
         return getView();
@@ -499,9 +510,22 @@ export function saveSpot(name) {
 /** Ce qui bouge à l'image ne compte pas : elle tourne, vient de tourner, ou regarde dehors. */
 export const motionIgnored = (now = Date.now()) => motionMuted({ turning, turnedAt, at: at(), spots: spots() }, now);
 
-const faceFront = (why) => goTo('front')
-    .then(() => journal.log({ kind: 'system', title: `Caméra du salon : revenue en face (${why})`, data: { camera: 'front' } }))
-    .catch((err) => console.warn('[Caméra] Retour en face :', err.message));
+/** Revient en face, avec deux autres essais si la caméra répond mal ; un geste de quelqu'un l'arrête. */
+async function faceFront(why) {
+    for (let i = 0; i < 3; i++) {
+        const mine = travel + 1; // celui que goTo va prendre
+        try {
+            await goTo('front');
+            if (spotAt(at(), spots()) === 'front') journal.log({ kind: 'system', title: `Caméra du salon : revenue en face (${why})`, data: { camera: 'front' } });
+            return;
+        } catch (err) {
+            console.warn('[Caméra] Retour en face :', err.message);
+            if (travel !== mine) return;
+            await new Promise((r) => setTimeout(r, 3_000));
+            if (travel !== mine) return;
+        }
+    }
+}
 
 // ── Parler à Cooper : un son joué par le haut-parleur de la caméra ─────────────
 // go2rtc va chercher le son chez MyHue (adresse locale à usage unique) et le convertit
@@ -598,7 +622,7 @@ export function start() {
         const watching = Boolean(health?.online) && power === 'on';
         if (frontDue({ turning, turnedAt, at: at(), spots: spots(), anyoneHome: presence.anyoneHome(), watching }, Date.now())) faceFront('maison vide');
     }, 30_000);
-    bus.on('guard-alert', () => { if (power === 'on' && at().pan !== null && spotAt(at(), spots()) !== 'front') faceFront('alerte'); });
+    bus.on('guard-alert', () => { if (power === 'on' && spotAt(at(), spots()) !== 'front') faceFront('alerte'); });
     bus.on('presence', (e) => {
         if (e?.anyoneHome === true) {
             // Retour : la coupure à la main et le réveil à la demande s'arrêtent là

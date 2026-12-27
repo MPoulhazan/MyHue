@@ -87,6 +87,8 @@
 .camera-stage-wrap { display: grid; gap: 8px; }
 .camera-spots { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .camera-save-spot { display: grid; gap: 8px; }
+.camera-save-spot small { color: var(--h-muted); font-size: 13px; }
+.camera-save-spot .camera-btn { padding: 0 8px; font-size: 14px; }
 .home .camera-spots .camera-btn.on { background: var(--h-accent); border-color: transparent; color: var(--h-on-accent); }
 .camera-sound {
     position: absolute; left: 64px; bottom: 12px; display: inline-flex; align-items: center; gap: 6px; height: 44px; padding: 0 14px;
