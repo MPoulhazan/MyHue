@@ -286,7 +286,7 @@ export const getView = () => ({
     enabled: ENABLED,
     online: Boolean(health?.online),
     private: isPrivate(homeNow()),
-    videoDown: power === 'on' && Boolean(video?.alerted),
+    videoDown: power === 'on' && !isPrivate(homeNow()) && Boolean(video?.alerted),
     asleep: power === null ? null : power === 'off',
     canSleep: Boolean(config.token),
     autoSleep: config.autoSleep,

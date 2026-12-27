@@ -187,7 +187,7 @@ export function CameraStage({ onLive, onCaptured }: { onLive?: (live: boolean) =
                 {mode === 'connecting' && <span className="camera-stage-note">Connexion à la caméra…</span>}
                 {mode === 'error' && <span className="camera-stage-note">La caméra ne répond pas. Elle est peut-être débranchée.</span>}
             </ZoomStage>
-            {mode === 'photos' && <p className="wcard-line camera-note">Cet écran ne lit pas la vidéo de la caméra : une image toutes les 2 s.</p>}
+            {mode === 'photos' && photo && <p className="wcard-line camera-note">Cet écran ne lit pas la vidéo de la caméra : une image toutes les 2 s.</p>}
         </div>
     );
 }

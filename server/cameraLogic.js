@@ -46,7 +46,7 @@ export function videoStep(prev, ok, now) {
 /** Ce que dit la dernière erreur de go2rtc, en clair, avec quoi faire. */
 export function videoTrouble(error) {
     const e = String(error || '');
-    if (/\b401\b|unauthorized|login|passtoken/i.test(e)) return 'Xiaomi refuse la connexion : il faut se reconnecter au compte Xiaomi dans go2rtc.';
+    if (/\b401\b|unauthorized|login|passtoken/i.test(e)) return 'Xiaomi refuse la connexion : il faut se reconnecter au compte Xiaomi sur http://homeassistant:1984/add.html (Tailscale allumé si tu es dehors), rubrique Xiaomi.';
     if (/timeout|deadline|connection reset|no such host|refused/i.test(e)) return 'Le service Xiaomi ou la caméra ne répond pas. Ça peut revenir tout seul.';
     return 'Essaie de débrancher puis rebrancher la caméra.';
 }
