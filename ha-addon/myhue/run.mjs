@@ -66,7 +66,7 @@ function run(script) {
 run('server/agentServer.js');
 if (opts.telegram_bot_token) run('server/telegramBot.js');
 
-// --- Tailscale Funnel : seul /mcp est public, et il passe par le port 5175 où le token est toujours exigé ---
+// --- Tailscale : seul /mcp est public (Funnel) ; l'interface reste privée (Serve). Les deux passent par le port 5175 où le token est toujours exigé ---
 // Une panne de Tailscale ne doit jamais arrêter MyHue : rien ici n'est dans `children`.
 const TS_DIR = '/data/tailscale';
 const TS_SOCK = '/tmp/tailscaled.sock';
@@ -100,6 +100,11 @@ async function startFunnel() {
     if (funnel.code !== 0) return console.error('[tailscale] Funnel refusé :', funnel.out);
     const status = await ts('funnel', 'status');
     console.log('[tailscale] Funnel ouvert sur /mcp seulement\n' + status.out);
+
+    // Interface en HTTPS, pour l'installer comme une app : `serve` = nos appareils Tailscale seulement, jamais Internet
+    const serve = await ts('serve', '--bg', '--https=8443', 'http://127.0.0.1:5175');
+    if (serve.code !== 0) return console.error('[tailscale] Interface HTTPS refusée :', serve.out);
+    console.log('[tailscale] Interface privée en HTTPS sur le port 8443');
 }
 startFunnel().catch((err) => console.error('[tailscale]', err.message));
 

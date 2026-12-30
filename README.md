@@ -135,7 +135,8 @@ The LAN (port 5174) stays open with no login. When `MYHUE_TOKEN` is set, MyHue a
    # Only /mcp is public (Claude connector), on port 443: claude.ai does not reach 8443
    tailscale funnel --bg --https=443 --set-path=/mcp http://127.0.0.1:5175/mcp
    ```
-3. Phone/tablet: open `https://<machine>.<tailnet>.ts.net:8443/login` once and paste the token. It sets a cookie that lasts a year.
+3. Phone/tablet: open `https://<machine>.<tailnet>.ts.net:8443/login` once and paste the token. It sets a cookie that lasts a year. Then Chrome menu → Install app: MyHue opens in its own window (Chrome only installs apps served over HTTPS, so not from the plain LAN address).
+   The Home Assistant add-on opens both routes by itself at startup.
 4. Claude app: Settings → Connectors → Add custom connector, with URL `https://<machine>.<tailnet>.ts.net/mcp/<MYHUE_TOKEN>`. The `/mcp` endpoint also accepts `Authorization: Bearer <MYHUE_TOKEN>` for clients that can send headers (Claude Code).
 
 ## Usage

@@ -4,8 +4,8 @@
   "lang": "fr",
   "start_url": "/",
   "scope": "/",
-  "display": "fullscreen",
-  "display_override": ["fullscreen", "standalone"],
+  "id": "/",
+  "display": "standalone",
   "background_color": "#141513",
   "theme_color": "#141513",
   "icons": [

@@ -9,6 +9,8 @@ export const TOKEN = process.env.MYHUE_TOKEN || '';
 export const PUBLIC_PORT = Number(process.env.MYHUE_PUBLIC_PORT || 5175);
 const COOKIE = 'myhue_token';
 const ONE_YEAR_S = 365 * 24 * 3600;
+// Nom et icônes de l'app : Chrome les demande sans cookie pour l'installer. Rien de privé dedans.
+const APP_FILES = new Set(['/manifest.webmanifest', '/favicon.svg', '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png']);
 
 const PRIVATE_IP =
     /^(::1$|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|f[cd][0-9a-f]{2}:|fe80:)/i;
@@ -117,6 +119,7 @@ export const installAuth = (app, express) => {
     app.use((req, res, next) => {
         // /mcp/<token> se valide dans sa propre route
         if (req.path.startsWith('/mcp/')) return next();
+        if (req.method === 'GET' && APP_FILES.has(req.path)) return next();
         if (!isRemote(req) || isValidToken(readToken(req))) return next();
         if (req.method === 'GET' && req.accepts('html') && !req.path.startsWith('/api/')) {
             return res.redirect('/login');
